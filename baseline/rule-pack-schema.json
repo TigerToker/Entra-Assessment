@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://entra-assessment/baseline/rule-pack-schema.json",
+  "title": "Entra ID Assessment Rule Pack",
+  "description": "Schema for the data-driven rule packs consumed by /engine/evaluator.ps1.",
+  "type": "object",
+  "required": ["category", "categoryCode", "version", "rules"],
+  "properties": {
+    "category":     { "type": "string" },
+    "categoryCode": { "type": "string", "enum": ["CA", "IDP", "AUTH", "WI", "ADMIN", "USR", "APP"] },
+    "version":      { "type": "string" },
+    "rules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "required": ["ruleId", "category", "title", "description", "severity", "logic", "recommendation"],
+      "properties": {
+        "ruleId":     { "type": "string", "pattern": "^(CA|IDP|AUTH|WI|ADMIN|USR|APP)-[0-9]{3}$" },
+        "category":   { "type": "string" },
+        "title":      { "type": "string" },
+        "description":{ "type": "string" },
+        "severity":   { "type": "string", "enum": ["Critical", "High", "Medium", "Low", "Info"] },
+        "references": { "type": "array", "items": { "type": "string" } },
+        "logic":      { "$ref": "#/$defs/logic" },
+        "recommendation": { "type": "string" }
+      }
+    },
+    "logic": {
+      "type": "object",
+      "required": ["target", "match"],
+      "properties": {
+        "target": {
+          "description": "Either 'tenant' (evaluate one finding against the whole normalized object) or the name of a top-level array to iterate (e.g. 'servicePrincipals').",
+          "type": "string"
+        },
+        "match":             { "$ref": "#/$defs/predicate" },
+        "evidenceTemplate":  { "type": "string" },
+        "resourceIdField":   { "type": "string" },
+        "resourceNameField": { "type": "string" },
+        "skip": {
+          "description": "Optional. When 'when' is true (evaluated against the snapshot root), the rule is marked Skipped, no finding is emitted, and the affected-resource scan is bypassed. Use for rules that cannot be meaningfully evaluated because the collection phase did not gather the required data.",
+          "type": "object",
+          "required": ["when"],
+          "properties": {
+            "when":   { "$ref": "#/$defs/predicate" },
+            "reason": { "type": "string" }
+          }
+        }
+      }
+    },
+    "predicate": {
+      "description": "Recursive predicate. Combinators: and/or/not. Quantifiers (path + any/all/none): apply child predicate to every element of the array at path. Leaves: { path?, op, value? } where op is one of equals, notEquals, in, notIn, contains, notContains, exists, notExists, nonEmpty, isEmpty, gt, gte, lt, lte, matches, countGt, countGte, countLt, countLte, countEquals, daysUntilLte, daysUntilGte, daysSinceLte, daysSinceGte.",
+      "type": "object"
+    }
+  }
+}

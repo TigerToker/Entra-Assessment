@@ -1,0 +1,130 @@
+{
+  "$schema": "../rule-pack-schema.json",
+  "category": "Users",
+  "categoryCode": "USR",
+  "version": "1.0.0",
+  "rules": [
+    {
+      "ruleId": "USR-001",
+      "category": "Users",
+      "title": "Confirmed compromised user accounts present",
+      "description": "Microsoft Entra ID Protection has flagged one or more accounts as confirmedCompromised. These require immediate remediation.",
+      "severity": "Critical",
+      "references": [
+        "https://learn.microsoft.com/entra/id-protection/howto-identity-protection-remediate-unblock"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "path": "riskyUserSummary.confirmedCompromised",
+          "op": "gt",
+          "value": 0
+        },
+        "evidenceTemplate": "{riskyUserSummary.confirmedCompromised} account(s) in confirmedCompromised state.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Revoke all sessions for confirmedCompromised accounts, reset credentials via Temporary Access Pass, investigate sign-in patterns and remediate."
+    },
+    {
+      "ruleId": "USR-002",
+      "category": "Users",
+      "title": "High-risk user accounts not remediated",
+      "description": "Risky user records at 'high' risk level not yet remediated or confirmed safe.",
+      "severity": "High",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "path": "riskyUserSummary.highRiskCount",
+          "op": "gt",
+          "value": 0
+        },
+        "evidenceTemplate": "{riskyUserSummary.highRiskCount} user(s) flagged at 'high' risk level.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Enable 'Require password change for high-risk users' and 'Block high-risk users from sensitive apps' Conditional Access policies in enforced mode."
+    },
+    {
+      "ruleId": "USR-003",
+      "category": "Users",
+      "title": "Significant population of at-risk users",
+      "description": "More than 50 users are currently in atRisk or confirmedCompromised state; indicates either an active campaign or unaddressed historical risk.",
+      "severity": "High",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "path": "riskyUserSummary.atRiskCount",
+          "op": "gt",
+          "value": 50
+        },
+        "evidenceTemplate": "{riskyUserSummary.atRiskCount} accounts in atRisk / confirmedCompromised state.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Investigate the cause (phishing campaign, leaked credentials), enforce password reset for affected accounts and ensure both user-risk and sign-in-risk policies are enabled."
+    },
+    {
+      "ruleId": "USR-004",
+      "category": "Users",
+      "title": "MFA registration coverage below 90%",
+      "description": "Less than 90% of member users have registered at least one MFA method. Unregistered users will not be challenged for MFA when policies require it.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/authentication/howto-mfa-mfasettings"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "and": [
+            { "path": "userRegistrationSummary.totalUsers", "op": "gt", "value": 0 },
+            { "path": "userRegistrationSummary.mfaRegisteredPercent", "op": "lt", "value": 90 }
+          ]
+        },
+        "evidenceTemplate": "MFA registered for {userRegistrationSummary.mfaRegistered} of {userRegistrationSummary.totalUsers} member users ({userRegistrationSummary.mfaRegisteredPercent}%).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Enable the combined security info registration campaign and require MFA registration through Conditional Access. Target ≥95% coverage."
+    },
+    {
+      "ruleId": "USR-005",
+      "category": "Users",
+      "title": "Passkey (FIDO2) registration coverage below 10%",
+      "description": "Phishing-resistant passkey adoption is low. Drive phishing-resistant MFA adoption for at least admins and high-value users.",
+      "severity": "Medium",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "and": [
+            { "path": "userRegistrationSummary.totalUsers", "op": "gt", "value": 0 },
+            { "path": "userRegistrationSummary.passkeyRegisteredPercent", "op": "lt", "value": 10 }
+          ]
+        },
+        "evidenceTemplate": "Passkey registered for {userRegistrationSummary.passkeyRegistered} of {userRegistrationSummary.totalUsers} member users ({userRegistrationSummary.passkeyRegisteredPercent}%).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Roll out FIDO2 passkeys for administrators first, then high-value users. Reference the 'Phishing-resistant MFA' built-in authentication strength in CA policies."
+    },
+    {
+      "ruleId": "USR-006",
+      "category": "Users",
+      "title": "Guest accounts with pending invitation acceptance",
+      "description": "Guest accounts in pendingAcceptance state still hold an unredeemed invitation. Stale pending invitations should be revoked.",
+      "severity": "Low",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "path": "guestSummary.pendingAcceptance",
+          "op": "gt",
+          "value": 0
+        },
+        "evidenceTemplate": "{guestSummary.pendingAcceptance} guest account(s) have not yet accepted their invitation.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Review pending guest invitations and revoke any that are no longer required. Set an invitation expiry / access-review policy for B2B guests."
+    }
+  ]
+}

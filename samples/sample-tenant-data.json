@@ -1,0 +1,378 @@
+{
+  "metadata": {
+    "tenantId": "00000000-0000-0000-0000-000000000000",
+    "tenantDisplayName": "Contoso (sample)",
+    "collectedAt": "2026-05-26T00:00:00Z",
+    "collectorVersion": "1.0.0-sample",
+    "scopesGranted": ["Policy.Read.All", "Directory.Read.All", "Application.Read.All"]
+  },
+  "conditionalAccessPolicies": [
+    {
+      "id": "ca-good-mfa",
+      "displayName": "Require MFA for all users",
+      "state": "enabled",
+      "conditions": {
+        "users": { "includeUsers": ["All"], "excludeUsers": [], "includeGroups": [], "excludeGroups": [], "includeRoles": [], "excludeRoles": [] },
+        "applications": { "includeApplications": ["All"], "excludeApplications": [], "userActions": [] },
+        "clientAppTypes": ["all"],
+        "platforms": { "includePlatforms": [], "excludePlatforms": [] },
+        "locations": { "includeLocations": [], "excludeLocations": [] },
+        "userRiskLevels": [],
+        "signInRiskLevels": []
+      },
+      "grantControls": {
+        "operator": "OR",
+        "builtInControls": ["mfa"],
+        "authenticationStrength": null
+      },
+      "sessionControls": null
+    },
+    {
+      "id": "ca-report-only",
+      "displayName": "Block risky countries (pilot)",
+      "state": "enabledForReportingButNotEnforced",
+      "conditions": {
+        "users": { "includeUsers": ["All"], "excludeUsers": ["u1","u2","u3","u4"], "includeGroups": [], "excludeGroups": [], "includeRoles": [], "excludeRoles": [] },
+        "applications": { "includeApplications": ["All"], "excludeApplications": [], "userActions": [] },
+        "clientAppTypes": ["all"],
+        "platforms": { "includePlatforms": [], "excludePlatforms": [] },
+        "locations": { "includeLocations": ["loc-risky"], "excludeLocations": [] },
+        "userRiskLevels": [],
+        "signInRiskLevels": []
+      },
+      "grantControls": {
+        "operator": "OR",
+        "builtInControls": ["block"],
+        "authenticationStrength": null
+      },
+      "sessionControls": null
+    },
+    {
+      "id": "ca-disabled-legacy",
+      "displayName": "Block legacy auth (disabled)",
+      "state": "disabled",
+      "conditions": {
+        "users": { "includeUsers": ["All"], "excludeUsers": [], "includeGroups": [], "excludeGroups": [], "includeRoles": [], "excludeRoles": [] },
+        "applications": { "includeApplications": ["All"], "excludeApplications": [], "userActions": [] },
+        "clientAppTypes": ["exchangeActiveSync","other"],
+        "platforms": { "includePlatforms": [], "excludePlatforms": [] },
+        "locations": { "includeLocations": [], "excludeLocations": [] },
+        "userRiskLevels": [],
+        "signInRiskLevels": []
+      },
+      "grantControls": {
+        "operator": "OR",
+        "builtInControls": ["block"],
+        "authenticationStrength": null
+      },
+      "sessionControls": null
+    }
+  ],
+  "identityProtectionPolicies": [],
+  "authenticationMethods": [
+    {
+      "id": "Sms",
+      "state": "enabled",
+      "includeTargets": [],
+      "excludeTargets": [],
+      "rawConfig": {}
+    },
+    {
+      "id": "Voice",
+      "state": "disabled",
+      "includeTargets": [],
+      "excludeTargets": [],
+      "rawConfig": {}
+    },
+    {
+      "id": "MicrosoftAuthenticator",
+      "state": "enabled",
+      "includeTargets": [],
+      "excludeTargets": [],
+      "rawConfig": { "featureSettings": {} }
+    }
+  ],
+  "authenticationStrengths": [
+    {
+      "id": "as-mfa",
+      "displayName": "Multifactor authentication",
+      "policyType": "builtIn",
+      "requirementsSatisfied": "mfa",
+      "allowedCombinations": ["password,microsoftAuthenticatorPush","federatedMultiFactor"]
+    }
+  ],
+  "servicePrincipals": [
+    {
+      "id": "sp-1",
+      "appId": "11111111-1111-1111-1111-111111111111",
+      "displayName": "Risky App (Directory.ReadWrite.All)",
+      "servicePrincipalType": "Application",
+      "accountEnabled": true,
+      "appOwnerOrganizationId": "00000000-0000-0000-0000-000000000000",
+      "homeTenantSameAsTenant": true,
+      "tags": [],
+      "permissions": [
+        { "value": "Directory.ReadWrite.All", "permissionType": "application", "resourceAppId": "00000003-0000-0000-c000-000000000000", "resourceDisplayName": "Microsoft Graph", "consentType": null, "principalId": null }
+      ],
+      "roles": [],
+      "credentials": [
+        { "keyId": "k1", "type": "secret", "displayName": "old", "startDate": "2022-01-01T00:00:00Z", "expiryDate": "2024-01-01T00:00:00Z", "isExpired": true, "daysUntilExpiry": -800, "lifetimeDays": 730 }
+      ],
+      "signInAudience": "AzureADMyOrg"
+    },
+    {
+      "id": "sp-2",
+      "appId": "22222222-2222-2222-2222-222222222222",
+      "displayName": "Foreign App",
+      "servicePrincipalType": "Application",
+      "accountEnabled": true,
+      "appOwnerOrganizationId": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+      "homeTenantSameAsTenant": false,
+      "tags": [],
+      "permissions": [
+        { "value": "User.Read", "permissionType": "delegated", "resourceAppId": "00000003-0000-0000-c000-000000000000", "resourceDisplayName": "Microsoft Graph", "consentType": "AllPrincipals", "principalId": null }
+      ],
+      "roles": [],
+      "credentials": [
+        { "keyId": "k2", "type": "certificate", "displayName": "long", "startDate": "2025-01-01T00:00:00Z", "expiryDate": "2028-01-01T00:00:00Z", "isExpired": false, "daysUntilExpiry": 600, "lifetimeDays": 1095 }
+      ],
+      "signInAudience": "AzureADMultipleOrgs"
+    },
+    {
+      "id": "sp-3",
+      "appId": "33333333-3333-3333-3333-333333333333",
+      "displayName": "Admin SP",
+      "servicePrincipalType": "Application",
+      "accountEnabled": true,
+      "appOwnerOrganizationId": "00000000-0000-0000-0000-000000000000",
+      "homeTenantSameAsTenant": true,
+      "tags": [],
+      "permissions": [],
+      "roles": [
+        { "roleDefinitionId": "62e90394-69f5-4237-9190-012177145e10", "displayName": "Global Administrator", "isBuiltIn": true, "isPrivileged": true, "directoryScopeId": "/" }
+      ],
+      "credentials": [],
+      "signInAudience": "AzureADMyOrg"
+    }
+  ],
+  "applications": [
+    {
+      "id": "app-1",
+      "appId": "22222222-2222-2222-2222-222222222222",
+      "displayName": "Foreign App",
+      "signInAudience": "AzureADMultipleOrgs",
+      "publisherDomain": "example.com",
+      "requestedPermissions": [],
+      "credentials": []
+    }
+  ],
+  "directoryRoleAssignments": [
+    {
+      "id": "ra-1",
+      "principalId": "sp-3",
+      "principalType": "servicePrincipal",
+      "principalDisplayName": "Admin SP",
+      "principalUserPrincipalName": null,
+      "principalIsGuest": false,
+      "principalIsCloudOnly": true,
+      "roleDefinitionId": "62e90394-69f5-4237-9190-012177145e10",
+      "roleDisplayName": "Global Administrator",
+      "isPrivileged": true,
+      "directoryScopeId": "/"
+    },
+    {
+      "id": "ra-2",
+      "principalId": "user-guest-1",
+      "principalType": "user",
+      "principalDisplayName": "External Partner",
+      "principalUserPrincipalName": "partner_contoso.com#EXT#@fabrikam.onmicrosoft.com",
+      "principalIsGuest": true,
+      "principalIsCloudOnly": true,
+      "roleDefinitionId": "62e90394-69f5-4237-9190-012177145e10",
+      "roleDisplayName": "Global Administrator",
+      "isPrivileged": true,
+      "directoryScopeId": "/"
+    }
+  ],
+  "pimEligibleAssignments": [
+    {
+      "id": "pim-1",
+      "principalId": "user-guest-1",
+      "principalType": "user",
+      "principalDisplayName": "External Partner",
+      "principalUserPrincipalName": "partner_contoso.com#EXT#@fabrikam.onmicrosoft.com",
+      "principalIsGuest": true,
+      "principalIsCloudOnly": true,
+      "roleDefinitionId": "62e90394-69f5-4237-9190-012177145e10",
+      "roleDisplayName": "Global Administrator",
+      "isPrivileged": true,
+      "directoryScopeId": "/",
+      "hasExpiry": false,
+      "startDateTime": "2025-01-01T00:00:00Z",
+      "endDateTime": null
+    },
+    {
+      "id": "pim-2",
+      "principalId": "group-priv-1",
+      "principalType": "group",
+      "principalDisplayName": "Privileged Admins",
+      "principalUserPrincipalName": null,
+      "principalIsGuest": false,
+      "principalIsCloudOnly": true,
+      "roleDefinitionId": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+      "roleDisplayName": "Security Administrator",
+      "isPrivileged": true,
+      "directoryScopeId": "/",
+      "hasExpiry": true,
+      "startDateTime": "2025-01-01T00:00:00Z",
+      "endDateTime": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "namedLocations": [
+    {
+      "id": "nl-trusted",
+      "displayName": "Trusted Corporate IPs",
+      "type": "ip",
+      "isTrusted": true,
+      "ipRanges": ["203.0.113.0/24"]
+    }
+  ],
+  "crossTenantAccessDefaults": {
+    "inboundTrust": {
+      "isMfaAccepted": false,
+      "isCompliantDeviceAccepted": false,
+      "isHybridAzureADJoinedDeviceAccepted": false
+    },
+    "b2bCollaborationInbound": {
+      "usersAndGroupsScope": "allowed",
+      "applicationsScope": "allowed"
+    },
+    "b2bDirectConnectInbound": {
+      "usersAndGroupsScope": "blocked",
+      "applicationsScope": "blocked"
+    },
+    "b2bDirectConnectOutbound": {
+      "usersAndGroupsScope": "blocked",
+      "applicationsScope": "blocked"
+    }
+  },
+  "riskyUserSummary": {
+    "totalEvaluated": 120,
+    "byState": {
+      "atRisk": 4,
+      "confirmedCompromised": 1,
+      "remediated": 8,
+      "dismissed": 12,
+      "confirmedSafe": 95
+    },
+    "byLevel": {
+      "high": 2,
+      "medium": 3,
+      "low": 1
+    },
+    "atRiskCount": 5,
+    "highRiskCount": 2,
+    "sampleHighRisk": [
+      { "id": "user-risky-1", "userPrincipalName": "alice@contoso.com", "riskLevel": "high", "riskState": "atRisk" }
+    ]
+  },
+  "userRegistrationSummary": {
+    "totalUsers": 100,
+    "mfaCapable": 88,
+    "mfaRegistered": 80,
+    "passkeyRegistered": 5,
+    "passwordlessCapable": 12,
+    "mfaCapablePercent": 88.0,
+    "mfaRegisteredPercent": 80.0,
+    "passkeyRegisteredPercent": 5.0,
+    "passwordlessCapablePercent": 12.0
+  },
+  "guestSummary": {
+    "totalGuests": 8,
+    "accepted": 6,
+    "pendingAcceptance": 2
+  },
+  "breakGlassConfig": {
+    "status": "defined",
+    "skipReason": null,
+    "providedCount": 2,
+    "resolvedCount": 2,
+    "referenceUrl": "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access"
+  },
+  "breakGlassAccounts": [
+    {
+      "providedIdentifier": "breakglass1@fabrikam.onmicrosoft.com",
+      "resolved": true,
+      "resolutionError": null,
+      "id": "00000000-bg01-0000-0000-000000000001",
+      "userPrincipalName": "breakglass1@fabrikam.onmicrosoft.com",
+      "displayName": "Emergency Access Account 1",
+      "domain": "fabrikam.onmicrosoft.com",
+      "isOnInitialDomain": true,
+      "isCloudOnly": true,
+      "onPremisesSyncEnabled": false,
+      "accountEnabled": true,
+      "userType": "Member",
+      "isGlobalAdminActive": true,
+      "isGlobalAdminEligible": false,
+      "hasAnyPrivilegedRoleActive": true,
+      "hasAnyPrivilegedRoleEligible": false,
+      "activeRoleNames": ["Global Administrator"],
+      "eligibleRoleNames": [],
+      "authenticationMethodTypes": [
+        "#microsoft.graph.fido2AuthenticationMethod",
+        "#microsoft.graph.passwordAuthenticationMethod"
+      ],
+      "hasFido2": true,
+      "hasCertificateBased": false,
+      "hasWindowsHelloForBusiness": false,
+      "hasPhishingResistantMethod": true,
+      "hasPassword": true,
+      "authMethodsAvailable": true,
+      "enforcedMfaCaPolicyCount": 3,
+      "excludedMfaCaPolicyCount": 3,
+      "excludedFromAllMfaCa": true,
+      "nonExcludingMfaPolicies": [],
+      "lastSignInDateTime": "2025-10-20T10:00:00Z",
+      "lastNonInteractiveSignInDateTime": null,
+      "daysSinceLastSignIn": 35
+    },
+    {
+      "providedIdentifier": "breakglass2@fabrikam.onmicrosoft.com",
+      "resolved": true,
+      "resolutionError": null,
+      "id": "00000000-bg02-0000-0000-000000000002",
+      "userPrincipalName": "breakglass2@fabrikam.onmicrosoft.com",
+      "displayName": "Emergency Access Account 2",
+      "domain": "fabrikam.onmicrosoft.com",
+      "isOnInitialDomain": true,
+      "isCloudOnly": true,
+      "onPremisesSyncEnabled": false,
+      "accountEnabled": true,
+      "userType": "Member",
+      "isGlobalAdminActive": false,
+      "isGlobalAdminEligible": true,
+      "hasAnyPrivilegedRoleActive": false,
+      "hasAnyPrivilegedRoleEligible": true,
+      "activeRoleNames": [],
+      "eligibleRoleNames": ["Global Administrator"],
+      "authenticationMethodTypes": [
+        "#microsoft.graph.microsoftAuthenticatorAuthenticationMethod",
+        "#microsoft.graph.passwordAuthenticationMethod"
+      ],
+      "hasFido2": false,
+      "hasCertificateBased": false,
+      "hasWindowsHelloForBusiness": false,
+      "hasPhishingResistantMethod": false,
+      "hasPassword": true,
+      "authMethodsAvailable": true,
+      "enforcedMfaCaPolicyCount": 3,
+      "excludedMfaCaPolicyCount": 1,
+      "excludedFromAllMfaCa": false,
+      "nonExcludingMfaPolicies": ["Require MFA for All Users", "Block legacy auth"],
+      "lastSignInDateTime": "2025-06-15T08:30:00Z",
+      "lastNonInteractiveSignInDateTime": null,
+      "daysSinceLastSignIn": 160
+    }
+  ]
+}

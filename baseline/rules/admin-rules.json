@@ -1,0 +1,679 @@
+{
+  "$schema": "../rule-pack-schema.json",
+  "category": "AdminRoles",
+  "categoryCode": "ADMIN",
+  "version": "1.0.0",
+  "rules": [
+    {
+      "ruleId": "ADMIN-001",
+      "category": "AdminRoles",
+      "title": "External guest user holds PIM-eligible privileged role",
+      "description": "Guest / external accounts (B2B) should never hold PIM eligibility for privileged directory roles. Compromise of the partner tenant grants attacker access to this tenant.",
+      "severity": "Critical",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/best-practices",
+        "Zero Trust: Least Privilege"
+      ],
+      "logic": {
+        "target": "pimEligibleAssignments",
+        "match": {
+          "and": [
+            { "path": "isPrivileged", "op": "equals", "value": true },
+            { "path": "principalIsGuest", "op": "equals", "value": true }
+          ]
+        },
+        "evidenceTemplate": "Guest principal '{principalDisplayName}' ({principalUserPrincipalName}) is PIM-eligible for privileged role '{roleDisplayName}'.",
+        "resourceIdField": "id",
+        "resourceNameField": "principalDisplayName"
+      },
+      "recommendation": "Remove PIM eligibility for guest accounts on all privileged roles. If external access is required, use a dedicated internal admin account or strictly time-bound, justification-required eligibility with phishing-resistant MFA."
+    },
+    {
+      "ruleId": "ADMIN-002",
+      "category": "AdminRoles",
+      "title": "PIM-eligible privileged role assignment has no expiry",
+      "description": "Permanent PIM eligibility on privileged roles allows assignments to accumulate over time and bypasses periodic access review.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-how-to-change-default-settings"
+      ],
+      "logic": {
+        "target": "pimEligibleAssignments",
+        "match": {
+          "and": [
+            { "path": "isPrivileged", "op": "equals", "value": true },
+            { "path": "hasExpiry", "op": "equals", "value": false }
+          ]
+        },
+        "evidenceTemplate": "Principal '{principalDisplayName}' ({principalType}) is PIM-eligible for '{roleDisplayName}' with no expiry.",
+        "resourceIdField": "id",
+        "resourceNameField": "principalDisplayName"
+      },
+      "recommendation": "Set a maximum eligibility duration of 6 months on all privileged PIM assignments. Enable quarterly access reviews. For Global Admin specifically, remove group-based eligibility."
+    },
+    {
+      "ruleId": "ADMIN-003",
+      "category": "AdminRoles",
+      "title": "Group is PIM-eligible for a privileged role",
+      "description": "Privileged roles assigned to groups (rather than named users) make it harder to attribute actions and easier to expand the privilege blast radius via group membership changes.",
+      "severity": "High",
+      "logic": {
+        "target": "pimEligibleAssignments",
+        "match": {
+          "and": [
+            { "path": "isPrivileged", "op": "equals", "value": true },
+            { "path": "principalType", "op": "equals", "value": "group" }
+          ]
+        },
+        "evidenceTemplate": "Group '{principalDisplayName}' has PIM eligibility for privileged role '{roleDisplayName}'.",
+        "resourceIdField": "id",
+        "resourceNameField": "principalDisplayName"
+      },
+      "recommendation": "Assign PIM eligibility to named individual users (or break-glass / emergency access groups under strict governance). Avoid using business groups for privileged role eligibility."
+    },
+    {
+      "ruleId": "ADMIN-004",
+      "category": "AdminRoles",
+      "title": "Standing active assignment to privileged directory role",
+      "description": "Active (non-PIM-eligible) assignments to privileged roles grant standing privilege. Where possible, convert to PIM eligibility with just-in-time activation.",
+      "severity": "High",
+      "logic": {
+        "target": "directoryRoleAssignments",
+        "match": {
+          "and": [
+            { "path": "isPrivileged", "op": "equals", "value": true },
+            { "path": "principalType", "op": "equals", "value": "user" }
+          ]
+        },
+        "evidenceTemplate": "User '{principalDisplayName}' ({principalUserPrincipalName}) has standing assignment to privileged role '{roleDisplayName}'.",
+        "resourceIdField": "id",
+        "resourceNameField": "principalDisplayName"
+      },
+      "recommendation": "Migrate standing privileged role assignments to PIM-eligible with JIT activation. Reserve standing assignments for monitored break-glass accounts only."
+    },
+    {
+      "ruleId": "ADMIN-005",
+      "category": "AdminRoles",
+      "title": "External guest user has active privileged role assignment",
+      "description": "Guest accounts with standing privileged role assignments represent a cross-tenant compromise vector.",
+      "severity": "Critical",
+      "logic": {
+        "target": "directoryRoleAssignments",
+        "match": {
+          "and": [
+            { "path": "isPrivileged", "op": "equals", "value": true },
+            { "path": "principalIsGuest", "op": "equals", "value": true }
+          ]
+        },
+        "evidenceTemplate": "Guest principal '{principalDisplayName}' ({principalUserPrincipalName}) holds active assignment to '{roleDisplayName}'.",
+        "resourceIdField": "id",
+        "resourceNameField": "principalDisplayName"
+      },
+      "recommendation": "Remove standing privileged assignments from guest accounts. Use internal-only admin accounts; if external access is unavoidable, use strictly time-bound PIM eligibility."
+    },
+    {
+      "ruleId": "ADMIN-006",
+      "category": "AdminRoles",
+      "title": "Multiple Global Administrators not enforced (5-min minimum)",
+      "description": "Microsoft recommends 2-5 dedicated Global Administrator accounts (including break-glass). Fewer than 2 risks lockout; more than 5 increases attack surface.",
+      "severity": "Medium",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "or": [
+            {
+              "path": "directoryRoleAssignments",
+              "any": {
+                "and": [
+                  { "path": "roleDisplayName", "op": "equals", "value": "Global Administrator" },
+                  { "path": "principalType", "op": "equals", "value": "user" }
+                ]
+              }
+            }
+          ]
+        },
+        "evidenceTemplate": "Global Administrator count is outside the recommended 2-5 range.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Maintain between 2 and 5 dedicated Global Administrator accounts. Manually verify this control: review the directoryRoleAssignments list for principalType=user and roleDisplayName='Global Administrator'."
+    },
+    {
+      "ruleId": "ADMIN-007",
+      "category": "AdminRoles",
+      "title": "Break-glass account list not provided to assessment",
+      "description": "The assessment was run without -BreakGlassAccounts. Break-glass / emergency-access accounts are tenant-specific and cannot be auto-discovered. Without an explicit list the assessment cannot verify that they are cloud-only, hold the Global Administrator role permanently, are protected with phishing-resistant MFA, are excluded from MFA-enforcing CA policies, or are exercised on a 90-day cadence.",
+      "severity": "Info",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "path": "breakGlassConfig.status",
+          "op": "equals",
+          "value": "notProvided"
+        },
+        "evidenceTemplate": "No break-glass / emergency-access accounts were supplied. Re-run with -BreakGlassAccounts 'bg1@tenant.onmicrosoft.com','bg2@tenant.onmicrosoft.com' to enable validation, or -SkipBreakGlassValidation to record an explicit decision.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Provide the tenant's break-glass account identifiers via -BreakGlassAccounts so the assessment can validate them against Microsoft's emergency access checklist. If no break-glass accounts exist yet, create two cloud-only accounts in the initial *.onmicrosoft.com domain, assign permanent active Global Administrator, protect with FIDO2, store credentials offline, and exclude them from MFA-enforcing CA policies."
+    },
+    {
+      "ruleId": "ADMIN-008",
+      "category": "AdminRoles",
+      "title": "Service principal / agent identity is PIM-eligible for privileged role",
+      "description": "Workload identities (apps, AI agents, automation accounts) should never be PIM-eligible for privileged roles. PIM is designed for human just-in-time activation.",
+      "severity": "High",
+      "logic": {
+        "target": "pimEligibleAssignments",
+        "match": {
+          "and": [
+            { "path": "isPrivileged", "op": "equals", "value": true },
+            { "path": "principalType", "op": "equals", "value": "servicePrincipal" }
+          ]
+        },
+        "evidenceTemplate": "Service principal '{principalDisplayName}' is PIM-eligible for '{roleDisplayName}'.",
+        "resourceIdField": "id",
+        "resourceNameField": "principalDisplayName"
+      },
+      "recommendation": "Assign workload identities permanently with least-privilege custom roles instead of using PIM eligibility. Audit agent / automation identities regularly."
+    },
+    {
+      "ruleId": "ADMIN-009",
+      "category": "AdminRoles",
+      "title": "Break-glass validation explicitly skipped",
+      "description": "The operator passed -SkipBreakGlassValidation. Emergency-access posture has not been assessed in this run.",
+      "severity": "Info",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "path": "breakGlassConfig.status",
+          "op": "equals",
+          "value": "skipped"
+        },
+        "evidenceTemplate": "Break-glass validation was explicitly skipped: {breakGlassConfig.skipReason}",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Re-run the assessment with -BreakGlassAccounts to validate the tenant's emergency access accounts against Microsoft's checklist. The skip should be a deliberate, time-bound decision documented elsewhere."
+    },
+    {
+      "ruleId": "ADMIN-010",
+      "category": "AdminRoles",
+      "title": "Fewer than two break-glass accounts defined",
+      "description": "Microsoft requires a minimum of two cloud-only emergency access accounts so a single account compromise, lock-out, or accidental deletion cannot prevent recovery.",
+      "severity": "Critical",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "and": [
+            { "path": "breakGlassConfig.status", "op": "equals", "value": "defined" },
+            { "path": "breakGlassConfig.resolvedCount", "op": "lt", "value": 2 }
+          ]
+        },
+        "evidenceTemplate": "Only {breakGlassConfig.resolvedCount} of {breakGlassConfig.providedCount} supplied break-glass account(s) were resolved. Microsoft requires a minimum of two.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName",
+        "skip": {
+          "when": {
+            "path": "breakGlassConfig.status",
+            "op": "in",
+            "value": ["skipped", "notProvided"]
+          },
+          "reason": "Break-glass per-account validation was not performed at collection time (breakGlassConfig.status='{breakGlassConfig.status}'): {breakGlassConfig.skipReason}"
+        }
+      },
+      "recommendation": "Provision a second cloud-only emergency access account in the initial *.onmicrosoft.com domain, assign permanent active Global Administrator, register FIDO2, store credentials offline in two separate safes, and exclude from every MFA-enforcing CA policy."
+    },
+    {
+      "ruleId": "ADMIN-011",
+      "category": "AdminRoles",
+      "title": "Break-glass account identifier could not be resolved in tenant",
+      "description": "A break-glass identifier supplied to the assessment was not found in Microsoft Entra ID. The account may have been deleted, the UPN may be wrong, or the operator's documentation is stale.",
+      "severity": "Critical",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access"
+      ],
+      "logic": {
+        "target": "breakGlassAccounts",
+        "match": {
+          "path": "resolved",
+          "op": "equals",
+          "value": false
+        },
+        "evidenceTemplate": "Supplied break-glass identifier '{providedIdentifier}' could not be resolved against Microsoft Entra ID ({resolutionError}).",
+        "resourceIdField": "providedIdentifier",
+        "resourceNameField": "providedIdentifier",
+        "skip": {
+          "when": {
+            "path": "breakGlassConfig.status",
+            "op": "in",
+            "value": ["skipped", "notProvided"]
+          },
+          "reason": "Break-glass per-account validation was not performed at collection time (breakGlassConfig.status='{breakGlassConfig.status}'): {breakGlassConfig.skipReason}"
+        }
+      },
+      "recommendation": "Verify the UPN or objectId is correct. If the account was deleted, restore it from the recycle bin within 30 days or create a replacement immediately. Update your tenant's emergency access runbook with the canonical identifiers."
+    },
+    {
+      "ruleId": "ADMIN-012",
+      "category": "AdminRoles",
+      "title": "Break-glass account is not cloud-only",
+      "description": "Emergency access accounts must be cloud-only (created directly in Entra ID, on the initial *.onmicrosoft.com domain) so that on-prem outages, federation failures, or hybrid sync issues cannot lock the operator out of the tenant.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access"
+      ],
+      "logic": {
+        "target": "breakGlassAccounts",
+        "match": {
+          "and": [
+            { "path": "resolved", "op": "equals", "value": true },
+            { "path": "isCloudOnly", "op": "equals", "value": false }
+          ]
+        },
+        "evidenceTemplate": "Break-glass account '{userPrincipalName}' is not cloud-only (synced or on a federated domain '{domain}').",
+        "resourceIdField": "id",
+        "resourceNameField": "userPrincipalName",
+        "skip": {
+          "when": {
+            "path": "breakGlassConfig.status",
+            "op": "in",
+            "value": ["skipped", "notProvided"]
+          },
+          "reason": "Break-glass per-account validation was not performed at collection time (breakGlassConfig.status='{breakGlassConfig.status}'): {breakGlassConfig.skipReason}"
+        }
+      },
+      "recommendation": "Recreate the break-glass account directly in Microsoft Entra ID on the initial *.onmicrosoft.com domain. Never synchronise emergency access accounts from on-premises AD."
+    },
+    {
+      "ruleId": "ADMIN-013",
+      "category": "AdminRoles",
+      "title": "Break-glass account has no phishing-resistant authentication method registered",
+      "description": "Emergency access accounts should be protected with at least one phishing-resistant credential (FIDO2 security key, certificate-based authentication, or Windows Hello for Business) so that AAD outages affecting Microsoft Authenticator and SMS do not strand the operator.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access",
+        "https://learn.microsoft.com/entra/identity/conditional-access/policy-admin-phish-resistant-mfa"
+      ],
+      "logic": {
+        "target": "breakGlassAccounts",
+        "match": {
+          "and": [
+            { "path": "resolved", "op": "equals", "value": true },
+            { "path": "authMethodsAvailable", "op": "equals", "value": true },
+            { "path": "hasPhishingResistantMethod", "op": "equals", "value": false }
+          ]
+        },
+        "evidenceTemplate": "Break-glass account '{userPrincipalName}' has no FIDO2, CBA, or Windows Hello for Business method registered.",
+        "resourceIdField": "id",
+        "resourceNameField": "userPrincipalName",
+        "skip": {
+          "when": {
+            "path": "breakGlassConfig.status",
+            "op": "in",
+            "value": ["skipped", "notProvided"]
+          },
+          "reason": "Break-glass per-account validation was not performed at collection time (breakGlassConfig.status='{breakGlassConfig.status}'): {breakGlassConfig.skipReason}"
+        }
+      },
+      "recommendation": "Register at least one FIDO2 security key (Microsoft recommends two physical keys stored in separate safes). Store keys, PINs, and recovery details offline in tamper-evident envelopes."
+    },
+    {
+      "ruleId": "ADMIN-014",
+      "category": "AdminRoles",
+      "title": "Break-glass account does not hold Global Administrator (permanent active)",
+      "description": "Emergency access accounts must hold the Global Administrator role permanently active. They cannot rely on PIM activation because PIM, MFA, or audit log subsystems may be the very thing that is failing.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access"
+      ],
+      "logic": {
+        "target": "breakGlassAccounts",
+        "match": {
+          "and": [
+            { "path": "resolved", "op": "equals", "value": true },
+            { "path": "isGlobalAdminActive", "op": "equals", "value": false }
+          ]
+        },
+        "evidenceTemplate": "Break-glass account '{userPrincipalName}' does not hold an active Global Administrator role assignment.",
+        "resourceIdField": "id",
+        "resourceNameField": "userPrincipalName",
+        "skip": {
+          "when": {
+            "path": "breakGlassConfig.status",
+            "op": "in",
+            "value": ["skipped", "notProvided"]
+          },
+          "reason": "Break-glass per-account validation was not performed at collection time (breakGlassConfig.status='{breakGlassConfig.status}'): {breakGlassConfig.skipReason}"
+        }
+      },
+      "recommendation": "Assign Global Administrator to the break-glass account as a permanent active assignment (not PIM-eligible). This is the only role-assignment style explicitly recommended by Microsoft for emergency access."
+    },
+    {
+      "ruleId": "ADMIN-015",
+      "category": "AdminRoles",
+      "title": "Break-glass account is PIM-eligible (should be permanent active)",
+      "description": "Microsoft explicitly states that emergency access accounts should be assigned permanent active Global Administrator, not eligible. PIM activation depends on services that may themselves be unavailable during an outage.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access"
+      ],
+      "logic": {
+        "target": "breakGlassAccounts",
+        "match": {
+          "and": [
+            { "path": "resolved", "op": "equals", "value": true },
+            { "path": "isGlobalAdminEligible", "op": "equals", "value": true }
+          ]
+        },
+        "evidenceTemplate": "Break-glass account '{userPrincipalName}' is PIM-eligible for Global Administrator instead of permanent active.",
+        "resourceIdField": "id",
+        "resourceNameField": "userPrincipalName",
+        "skip": {
+          "when": {
+            "path": "breakGlassConfig.status",
+            "op": "in",
+            "value": ["skipped", "notProvided"]
+          },
+          "reason": "Break-glass per-account validation was not performed at collection time (breakGlassConfig.status='{breakGlassConfig.status}'): {breakGlassConfig.skipReason}"
+        }
+      },
+      "recommendation": "Convert the PIM eligibility to a permanent active Global Administrator assignment for the break-glass account only. All other admin accounts should remain PIM-eligible."
+    },
+    {
+      "ruleId": "ADMIN-016",
+      "category": "AdminRoles",
+      "title": "Break-glass account is not excluded from weak-MFA / risk-based Conditional Access policies",
+      "description": "Break-glass accounts should be excluded from Conditional Access policies whose grant control is satisfied by any MFA method (built-in 'mfa' or the 'Multifactor authentication' authentication strength), and from sign-in / user-risk policies. These controls depend on the MFA backend, risk engine, or sync subsystems that may themselves be the active incident, and could lock the operator out at the moment recovery is needed. Phishing-resistant MFA policies (FIDO2 / WHfB / CBA) are evaluated separately — break-glass should remain subject to those.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access"
+      ],
+      "logic": {
+        "target": "breakGlassAccounts",
+        "match": {
+          "and": [
+            { "path": "resolved", "op": "equals", "value": true },
+            { "path": "enforcedWeakMfaCaPolicyCount", "op": "gt", "value": 0 },
+            { "path": "excludedFromAllWeakMfaCa", "op": "equals", "value": false }
+          ]
+        },
+        "evidenceTemplate": "Break-glass account '{userPrincipalName}' is excluded from {excludedWeakMfaCaPolicyCount} of {enforcedWeakMfaCaPolicyCount} weak-MFA / risk-based CA policies. Non-excluding policies: {nonExcludingWeakMfaPolicies}.",
+        "resourceIdField": "id",
+        "resourceNameField": "userPrincipalName",
+        "skip": {
+          "when": {
+            "path": "breakGlassConfig.status",
+            "op": "in",
+            "value": ["skipped", "notProvided"]
+          },
+          "reason": "Break-glass per-account validation was not performed at collection time (breakGlassConfig.status='{breakGlassConfig.status}'): {breakGlassConfig.skipReason}"
+        }
+      },
+      "recommendation": "Add the break-glass account (directly or via a dedicated break-glass group) to the excludeUsers / excludeGroups list of every enabled CA policy whose grantControls include the built-in 'mfa' control or the 'Multifactor authentication' built-in authentication strength, plus any user- or sign-in-risk based policy. Keep them subject to phishing-resistant authentication strength policies (FIDO2 / WHfB / CBA). Pair with a Log Analytics alert on every break-glass sign-in."
+    },
+    {
+      "ruleId": "ADMIN-020",
+      "category": "AdminRoles",
+      "title": "Break-glass account is excluded from all phishing-resistant MFA Conditional Access policies",
+      "description": "Modern Microsoft guidance (Entra emergency access checklist, 2024+) is that break-glass accounts SHOULD remain subject to phishing-resistant MFA. FIDO2 keys and CBA are offline-capable and protect against the most common compromise vector for Global Administrators. Excluding break-glass from every phishing-resistant policy weakens posture rather than improving recoverability, and contradicts ADMIN-013 (break-glass must have a phishing-resistant method registered).",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access",
+        "https://learn.microsoft.com/entra/identity/conditional-access/policy-admin-phish-resistant-mfa"
+      ],
+      "logic": {
+        "target": "breakGlassAccounts",
+        "match": {
+          "and": [
+            { "path": "resolved", "op": "equals", "value": true },
+            { "path": "enforcedPhishResistantCaPolicyCount", "op": "gt", "value": 0 },
+            { "path": "subjectToAnyPhishResistantCa", "op": "equals", "value": false }
+          ]
+        },
+        "evidenceTemplate": "Break-glass account '{userPrincipalName}' is excluded from all {enforcedPhishResistantCaPolicyCount} enabled phishing-resistant MFA CA policies in the tenant. Modern Microsoft guidance is that break-glass should be subject to PRMFA (FIDO2-backed) rather than excluded from it.",
+        "resourceIdField": "id",
+        "resourceNameField": "userPrincipalName",
+        "skip": {
+          "when": {
+            "path": "breakGlassConfig.status",
+            "op": "in",
+            "value": ["skipped", "notProvided"]
+          },
+          "reason": "Break-glass per-account validation was not performed at collection time (breakGlassConfig.status='{breakGlassConfig.status}'): {breakGlassConfig.skipReason}"
+        }
+      },
+      "recommendation": "Remove the break-glass account / break-glass group from the excludeUsers / excludeGroups list of at least one phishing-resistant MFA CA policy that covers it. Ensure the account has a registered FIDO2 security key (ADMIN-013). The combination of FIDO2 + PRMFA-enforcing CA gives offline-capable strong authentication without the risk-engine / push-notification dependencies that justify excluding break-glass from weak-MFA policies (ADMIN-016)."
+    },
+    {
+      "ruleId": "ADMIN-017",
+      "category": "AdminRoles",
+      "title": "Break-glass account has not been exercised within 90 days",
+      "description": "Microsoft recommends validating emergency access accounts on a 90-day cadence to confirm that credentials still work, MFA exclusions are still in effect, and the runbook is current.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access"
+      ],
+      "logic": {
+        "target": "breakGlassAccounts",
+        "match": {
+          "and": [
+            { "path": "resolved", "op": "equals", "value": true },
+            {
+              "or": [
+                { "path": "lastSignInDateTime", "op": "notExists" },
+                { "path": "lastSignInDateTime", "op": "daysSinceGte", "value": 90 }
+              ]
+            }
+          ]
+        },
+        "evidenceTemplate": "Break-glass account '{userPrincipalName}' last signed in {daysSinceLastSignIn} day(s) ago (last sign-in: {lastSignInDateTime}).",
+        "resourceIdField": "id",
+        "resourceNameField": "userPrincipalName",
+        "skip": {
+          "when": {
+            "path": "breakGlassConfig.status",
+            "op": "in",
+            "value": ["skipped", "notProvided"]
+          },
+          "reason": "Break-glass per-account validation was not performed at collection time (breakGlassConfig.status='{breakGlassConfig.status}'): {breakGlassConfig.skipReason}"
+        }
+      },
+      "recommendation": "Schedule a 90-day validation drill: sign in with the FIDO2 key, confirm Global Admin permissions, and reset the credential. Track in a calendar reminder owned by two separate people."
+    },
+    {
+      "ruleId": "ADMIN-018",
+      "category": "AdminRoles",
+      "title": "No Conditional Access policy enforces phishing-resistant MFA for administrators",
+      "description": "Microsoft's number-one recommendation for privileged accounts is a Conditional Access policy that requires a phishing-resistant authentication strength for users in privileged directory roles. This protects all admins, not just break-glass accounts.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/policy-admin-phish-resistant-mfa",
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/best-practices"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "conditions.users.includeRoles", "op": "nonEmpty" },
+                { "path": "grantControls.authenticationStrength.id", "op": "exists" }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled Conditional Access policy targets directory roles (includeRoles) AND requires a specific authenticationStrength (e.g. phishing-resistant MFA).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create a Conditional Access policy that includes the high-privilege role list (Global Admin, Privileged Role Admin, Security Admin, Exchange Admin, SharePoint Admin, Conditional Access Admin, etc.), excludes the break-glass group, and requires the built-in 'Phishing-resistant MFA' authentication strength. Roll out in report-only first."
+    },
+    {
+      "ruleId": "ADMIN-019",
+      "category": "AdminRoles",
+      "title": "Standing privileged role assignment held by non-cloud-only user",
+      "description": "Standing (non-PIM) privileged role assignments held by synced or federated user accounts inherit the security posture of the on-premises identity infrastructure, expanding the blast radius of an on-prem compromise into the cloud tenant.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/best-practices"
+      ],
+      "logic": {
+        "target": "directoryRoleAssignments",
+        "match": {
+          "and": [
+            { "path": "isPrivileged", "op": "equals", "value": true },
+            { "path": "principalType", "op": "equals", "value": "user" },
+            { "path": "principalIsCloudOnly", "op": "equals", "value": false }
+          ]
+        },
+        "evidenceTemplate": "Standing privileged assignment: '{principalDisplayName}' ({principalUserPrincipalName}) holds '{roleDisplayName}' but is NOT a cloud-only account.",
+        "resourceIdField": "id",
+        "resourceNameField": "principalDisplayName"
+      },
+      "recommendation": "Create dedicated cloud-only admin accounts (separate from day-to-day identities) for all privileged role holders. Convert standing assignments to PIM-eligible with JIT activation and require phishing-resistant MFA."
+    },
+    {
+      "ruleId": "ADMIN-021",
+      "category": "AdminRoles",
+      "title": "PIM role activation does not require MFA",
+      "description": "The PIM role-management policy for this privileged role does not list MultiFactorAuthentication in Enablement_EndUser_Assignment.enabledRules. Activation should always require a fresh MFA gesture — without it, a stolen primary refresh token alone is sufficient to elevate to privileged scope.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-how-to-change-default-settings"
+      ],
+      "logic": {
+        "target": "pimRoleSettings",
+        "match": { "path": "activationMfaRequired", "op": "equals", "value": false },
+        "evidenceTemplate": "PIM activation for role '{roleDisplayName}' does NOT require MFA.",
+        "resourceIdField": "roleId",
+        "resourceNameField": "roleDisplayName"
+      },
+      "recommendation": "Open Entra ID → Identity Governance → Privileged Identity Management → Microsoft Entra roles → Settings → select the role → Edit, and tick 'On activation, require Azure MFA'. Combine with a Conditional Access policy that enforces a phishing-resistant authentication strength so the MFA gesture cannot be satisfied by SMS/voice."
+    },
+    {
+      "ruleId": "ADMIN-022",
+      "category": "AdminRoles",
+      "title": "PIM activation for Global Administrator does not require approval",
+      "description": "Microsoft's tier-0 protection recommendation is that Global Administrator activation requires an explicit approval workflow (two-person control). Without it, any eligible Global Admin can self-elevate with a single MFA + justification.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-resource-roles-approval-workflow"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "pimRoleSettings",
+            "any": {
+              "and": [
+                { "path": "roleTemplateId", "op": "equals", "value": "62e90394-69f5-4237-9190-012177145e10" },
+                { "path": "activationApprovalRequired", "op": "equals", "value": true }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No PIM role-management policy for the Global Administrator role has 'Require approval to activate' enabled.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "In PIM → Microsoft Entra roles → Settings → Global Administrator → Edit → 'Require approval to activate' = Yes, and assign 2-3 alternate Global Administrators as approvers. Document the activation playbook so approvers know what to verify."
+    },
+    {
+      "ruleId": "ADMIN-023",
+      "category": "AdminRoles",
+      "title": "PIM activation maximum duration exceeds 8 hours",
+      "description": "Long activation windows keep privileged tokens valid for the full duration, increasing the attack surface for token-theft replay and undermining the Just-In-Time model. Microsoft's default is 8 hours; anything longer is regression.",
+      "severity": "Low",
+      "references": [
+        "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-how-to-change-default-settings#maximum-activation-duration"
+      ],
+      "logic": {
+        "target": "pimRoleSettings",
+        "match": {
+          "and": [
+            { "path": "activationMaxDurationHours", "op": "exists" },
+            { "path": "activationMaxDurationHours", "op": "gt", "value": 8 }
+          ]
+        },
+        "evidenceTemplate": "PIM activation max duration for role '{roleDisplayName}' is {activationMaxDurationHours}h (recommended ≤ 8h, ISO: {activationMaxDurationIso}).",
+        "resourceIdField": "roleId",
+        "resourceNameField": "roleDisplayName"
+      },
+      "recommendation": "Reduce 'Activation maximum duration (hours)' to 8 or less for this role. For sensitive tier-0 roles (Global Admin, Privileged Role Admin), consider 4 hours."
+    },
+    {
+      "ruleId": "ADMIN-024",
+      "category": "AdminRoles",
+      "title": "PIM activation does not require justification",
+      "description": "Without a required justification, PIM activation audit logs lack the 'why' context that makes them useful for SOC review. Justification (and ticketing where available) is the single cheapest control to add and the most useful for incident response.",
+      "severity": "Low",
+      "references": [
+        "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-how-to-change-default-settings"
+      ],
+      "logic": {
+        "target": "pimRoleSettings",
+        "match": { "path": "activationJustificationRequired", "op": "equals", "value": false },
+        "evidenceTemplate": "PIM activation for role '{roleDisplayName}' does NOT require justification.",
+        "resourceIdField": "roleId",
+        "resourceNameField": "roleDisplayName"
+      },
+      "recommendation": "Enable 'On activation, require justification' in the PIM role settings. If your operations team uses ServiceNow / Jira for change tickets, also enable 'Require ticket information' so the change ticket is captured in audit."
+    },
+    {
+      "ruleId": "ADMIN-025",
+      "category": "AdminRoles",
+      "title": "PIM activation does not notify role administrators",
+      "description": "The PIM role-management policy for this role has the 'Notification on activation → administrator' default recipients disabled AND no explicit recipients configured. As a result, no out-of-band alert is generated when this privileged role is activated, weakening detection of malicious elevation.",
+      "severity": "Low",
+      "references": [
+        "https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-how-to-change-default-settings#notifications"
+      ],
+      "logic": {
+        "target": "pimRoleSettings",
+        "match": { "path": "notifyAdminsOnActivation", "op": "equals", "value": false },
+        "evidenceTemplate": "PIM activation for role '{roleDisplayName}' has no administrator notification configured.",
+        "resourceIdField": "roleId",
+        "resourceNameField": "roleDisplayName"
+      },
+      "recommendation": "Re-enable default recipients OR add explicit recipients (e.g. the security operations mailbox, on-call distribution list) under PIM → Role settings → Notifications → 'When members are activated' → Administrator notifications."
+    },
+    {
+      "ruleId": "ADMIN-026",
+      "category": "AdminRoles",
+      "title": "PIM-eligible privileged role assignment held by non-cloud-only user",
+      "description": "Microsoft's privileged access strategy requires all administrators to use dedicated cloud-only accounts in the tenant's *.onmicrosoft.com domain — separate from their day-to-day identity and never synchronised from on-premises AD. ADMIN-019 enforces this for standing (active) assignments; this rule extends the same control to PIM-eligible assignments. A synced or federated user who is PIM-eligible for a privileged role can still activate that role and inherits the security posture of the on-premises identity stack, so an on-prem compromise (Kerberoasting, AD CS abuse, federated-server token forgery, etc.) becomes a direct path to tier-0 in Entra ID.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/security/privileged-access-workstations/privileged-access-strategy",
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/best-practices",
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/security-planning"
+      ],
+      "logic": {
+        "target": "pimEligibleAssignments",
+        "match": {
+          "and": [
+            { "path": "isPrivileged", "op": "equals", "value": true },
+            { "path": "principalType", "op": "equals", "value": "user" },
+            { "path": "principalIsCloudOnly", "op": "equals", "value": false }
+          ]
+        },
+        "evidenceTemplate": "PIM-eligible privileged assignment: '{principalDisplayName}' ({principalUserPrincipalName}) is eligible for '{roleDisplayName}' but is NOT a cloud-only account.",
+        "resourceIdField": "id",
+        "resourceNameField": "principalDisplayName"
+      },
+      "recommendation": "Provision a dedicated cloud-only admin account in the tenant's initial *.onmicrosoft.com domain for this person, transfer the PIM eligibility to that account, and remove eligibility from the synced/federated identity. The day-to-day synced account should hold no privileged Entra roles. Pair with a Conditional Access policy requiring phishing-resistant MFA on directory-role activation (ADMIN-018)."
+    }
+  ]
+}

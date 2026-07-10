@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Entra ID Conditional Access and Identity Protection Posture Assessment - {{tenantDisplayName}}</title>
+    <style>
+        :root {
+            --bg: #0b1020;
+            --card: #131a32;
+            --card-2: #1a2244;
+            --text: #e6e9f2;
+            --muted: #8a92ad;
+            --border: #2a3358;
+            --accent: #4f8cff;
+            --critical: #d93030;
+            --high: #ff7a45;
+            --medium: #f5b133;
+            --low: #2bb673;
+            --info: #4f8cff;
+            --pass: #2bb673;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+        }
+        header.hero {
+            background: linear-gradient(135deg, #1a2244 0%, #0b1020 100%);
+            padding: 48px 32px 32px;
+            border-bottom: 1px solid var(--border);
+        }
+        header.hero h1 { margin: 0 0 8px; font-size: 28px; font-weight: 600; }
+        header.hero .sub { color: var(--muted); font-size: 14px; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 24px 32px 64px; }
+        section.card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px 28px;
+            margin-bottom: 24px;
+        }
+        section.card h2 {
+            margin: 0 0 16px;
+            font-size: 20px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 10px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 12px;
+        }
+        .stat {
+            background: var(--card-2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            text-align: center;
+        }
+        .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .stat .value { font-size: 28px; font-weight: 600; margin-top: 4px; }
+        .stat.critical .value { color: var(--critical); }
+        .stat.high     .value { color: var(--high); }
+        .stat.medium   .value { color: var(--medium); }
+        .stat.low      .value { color: var(--low); }
+        .stat.info     .value { color: var(--info); }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .badge.critical { background: rgba(217,48,48,0.15);  color: var(--critical); border: 1px solid var(--critical); }
+        .badge.high     { background: rgba(255,122,69,0.15); color: var(--high);     border: 1px solid var(--high); }
+        .badge.medium   { background: rgba(245,177,51,0.15); color: var(--medium);   border: 1px solid var(--medium); }
+        .badge.low      { background: rgba(43,182,115,0.15); color: var(--low);      border: 1px solid var(--low); }
+        .badge.info     { background: rgba(79,140,255,0.15); color: var(--info);     border: 1px solid var(--info); }
+        .badge.pass     { background: rgba(43,182,115,0.15); color: var(--pass);     border: 1px solid var(--pass); }
+        .badge.fail     { background: rgba(217,48,48,0.15);  color: var(--critical); border: 1px solid var(--critical); }
+        .badge.skipped  { background: rgba(148,163,184,0.18); color: #94a3b8;        border: 1px solid #94a3b8; }
+        .rule-skip-reason { display: block; margin-top: 4px; font-size: 11px; color: #94a3b8; font-style: italic; }
+
+        .finding {
+            background: var(--card-2);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent);
+            border-radius: 8px;
+            padding: 16px 20px;
+            margin-bottom: 14px;
+        }
+        .finding.severity-Critical { border-left-color: var(--critical); }
+        .finding.severity-High     { border-left-color: var(--high); }
+        .finding.severity-Medium   { border-left-color: var(--medium); }
+        .finding.severity-Low      { border-left-color: var(--low); }
+        .finding.severity-Info     { border-left-color: var(--info); }
+
+        .finding-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+        .finding-head h3 { margin: 0; font-size: 16px; }
+        .finding .meta { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+        .finding .desc { font-size: 14px; margin-bottom: 10px; }
+        .finding .evidence { font-family: "Consolas", "Monaco", monospace; font-size: 12px; background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 6px; color: #cdd5e8; overflow-x: auto; }
+        .finding details { margin-top: 10px; }
+        .finding details summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+        .finding .resource-list { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+        .finding .recommendation { margin-top: 10px; padding: 10px 12px; background: rgba(79,140,255,0.08); border-left: 3px solid var(--accent); font-size: 13px; }
+
+        .empty { color: var(--muted); font-style: italic; padding: 12px 0; }
+        footer { color: var(--muted); font-size: 12px; text-align: center; padding: 24px; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+
+        table.rules { width: 100%; border-collapse: collapse; font-size: 13px; }
+        table.rules th, table.rules td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+        table.rules th { color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; }
+        table.rules tr:hover td { background: rgba(255,255,255,0.02); }
+
+        /* Break-glass status panel */
+        .bg-banner {
+            border-radius: 8px;
+            padding: 14px 18px;
+            margin-bottom: 16px;
+            border-left: 4px solid var(--medium);
+            background: rgba(245,177,51,0.08);
+            font-size: 14px;
+        }
+        .bg-banner.warn    { border-left-color: var(--medium); background: rgba(245,177,51,0.08); }
+        .bg-banner.success { border-left-color: var(--low);    background: rgba(43,182,115,0.08); }
+        .bg-banner.info    { border-left-color: var(--info);   background: rgba(79,140,255,0.08); }
+        .bg-banner strong { display: block; margin-bottom: 4px; font-size: 14px; }
+        .bg-banner .ref { color: var(--muted); font-size: 12px; margin-top: 6px; }
+
+        .bg-account {
+            background: var(--card-2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 14px 18px;
+            margin-bottom: 12px;
+        }
+        .bg-account.fail  { border-left: 4px solid var(--high); }
+        .bg-account.pass  { border-left: 4px solid var(--low); }
+        .bg-account.error { border-left: 4px solid var(--critical); }
+        .bg-account-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+        .bg-account-head h3 { margin: 0; font-size: 15px; }
+        .bg-account .meta { color: var(--muted); font-size: 12px; }
+        .bg-flags { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-top: 8px; }
+        .bg-flag { padding: 8px 12px; border-radius: 6px; font-size: 12px; border: 1px solid var(--border); background: rgba(255,255,255,0.02); }
+        .bg-flag .flag-label { color: var(--muted); text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; }
+        .bg-flag .flag-value { font-weight: 600; margin-top: 2px; }
+        .bg-flag.ok   { border-left: 3px solid var(--low);    color: var(--text); }
+        .bg-flag.warn { border-left: 3px solid var(--high);   color: var(--text); }
+        @media (max-width: 720px) { .bg-flags { grid-template-columns: 1fr; } }
+
+        /* ------- Tab navigation ------- */
+        nav.tabs {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: var(--bg);
+            border-bottom: 1px solid var(--border);
+            padding: 0 32px;
+            margin: 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+        nav.tabs button.tab {
+            background: transparent;
+            color: var(--muted);
+            border: none;
+            border-bottom: 2px solid transparent;
+            padding: 14px 16px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: color 120ms ease, border-color 120ms ease;
+            white-space: nowrap;
+        }
+        nav.tabs button.tab:hover { color: var(--text); }
+        nav.tabs button.tab.active {
+            color: var(--text);
+            border-bottom-color: var(--accent);
+        }
+        nav.tabs button.tab .tab-count {
+            display: inline-block;
+            min-width: 20px;
+            padding: 1px 7px;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text);
+            background: var(--card-2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            line-height: 1.4;
+            text-align: center;
+        }
+        nav.tabs button.tab.active .tab-count {
+            background: rgba(79,140,255,0.18);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+        nav.tabs button.tab .tab-count.sev-critical { background: rgba(217,48,48,0.18);  border-color: var(--critical); color: var(--critical); }
+        nav.tabs button.tab .tab-count.sev-high     { background: rgba(255,122,69,0.18); border-color: var(--high);     color: var(--high); }
+
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        @media print {
+            nav.tabs { display: none !important; }
+            .tab-panel { display: block !important; page-break-inside: avoid; }
+        }
+
+        /* ── Executive infographics ─────────────────────────────────── */
+        .posture-callout {
+            border-radius: 10px;
+            padding: 18px 22px;
+            margin-bottom: 20px;
+            border-left: 4px solid var(--info);
+            background: rgba(79,140,255,0.06);
+        }
+        .posture-callout.posture-critical { border-left-color: var(--critical); background: rgba(217,48,48,0.10); }
+        .posture-callout.posture-high     { border-left-color: var(--high);     background: rgba(255,122,69,0.10); }
+        .posture-callout.posture-medium   { border-left-color: var(--medium);   background: rgba(245,177,51,0.10); }
+        .posture-callout.posture-healthy  { border-left-color: var(--pass);     background: rgba(43,182,115,0.10); }
+        .posture-callout-label { margin-bottom: 8px; }
+        .posture-callout-headline { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+        .posture-callout-body { font-size: 14px; color: var(--text); opacity: 0.9; }
+
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+        .feature-stat {
+            background: var(--card-2);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--info);
+            border-radius: 10px;
+            padding: 16px 18px;
+            min-height: 92px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .feature-stat.accent-critical { border-left-color: var(--critical); }
+        .feature-stat.accent-high     { border-left-color: var(--high); }
+        .feature-stat.accent-medium   { border-left-color: var(--medium); }
+        .feature-stat.accent-low      { border-left-color: var(--low); }
+        .feature-stat.accent-info     { border-left-color: var(--info); }
+        .feature-stat.accent-pass     { border-left-color: var(--pass); }
+        .feature-stat-value {
+            font-size: 26px;
+            font-weight: 700;
+            line-height: 1.1;
+            color: var(--text);
+        }
+        .feature-stat.accent-critical .feature-stat-value { color: var(--critical); }
+        .feature-stat.accent-high     .feature-stat-value { color: var(--high); }
+        .feature-stat.accent-medium   .feature-stat-value { color: var(--medium); }
+        .feature-stat.accent-low      .feature-stat-value { color: var(--low); }
+        .feature-stat.accent-info     .feature-stat-value { color: var(--info); }
+        .feature-stat.accent-pass     .feature-stat-value { color: var(--pass); }
+        .feature-stat-label {
+            margin-top: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--muted);
+        }
+
+        .exec-subhead {
+            font-size: 14px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--muted);
+            margin: 24px 0 12px;
+        }
+
+        .policy-state-bars { display: flex; flex-direction: column; gap: 12px; margin-bottom: 8px; }
+        .policy-state-row {
+            display: grid;
+            grid-template-columns: 140px 1fr 180px;
+            align-items: center;
+            gap: 14px;
+        }
+        .policy-state-label { font-size: 13px; font-weight: 600; color: var(--text); }
+        .policy-state-bar {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--border);
+            border-radius: 99px;
+            height: 12px;
+            overflow: hidden;
+        }
+        .policy-state-fill { height: 100%; border-radius: 99px; transition: width 600ms ease; }
+        .policy-state-meta { font-size: 13px; color: var(--text); text-align: right; }
+        .policy-state-meta .muted { color: var(--muted); }
+        @media (max-width: 720px) {
+            .policy-state-row { grid-template-columns: 1fr; gap: 6px; }
+            .policy-state-meta { text-align: left; }
+        }
+
+        .zt-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 8px;
+        }
+        .zt-card {
+            background: var(--card-2);
+            border: 1px solid var(--border);
+            border-top: 3px solid var(--info);
+            border-radius: 10px;
+            padding: 16px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .zt-card.zt-pass   { border-top-color: var(--pass); }
+        .zt-card.zt-medium { border-top-color: var(--medium); }
+        .zt-card.zt-high   { border-top-color: var(--high); }
+        .zt-card-head { display: flex; align-items: center; gap: 12px; }
+        .zt-card-icon {
+            font-size: 22px;
+            line-height: 1;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid var(--border);
+            color: var(--text);
+        }
+        .zt-card.zt-pass   .zt-card-icon { color: var(--pass);   border-color: var(--pass);   background: rgba(43,182,115,0.10); }
+        .zt-card.zt-medium .zt-card-icon { color: var(--medium); border-color: var(--medium); background: rgba(245,177,51,0.10); }
+        .zt-card.zt-high   .zt-card-icon { color: var(--high);   border-color: var(--high);   background: rgba(255,122,69,0.10); }
+        .zt-card-title { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+        .zt-card-title h4 { margin: 0; font-size: 15px; font-weight: 600; }
+        .zt-card-score { display: flex; align-items: baseline; gap: 10px; }
+        .zt-score-value { font-size: 26px; font-weight: 700; color: var(--text); }
+        .zt-card.zt-pass   .zt-score-value { color: var(--pass); }
+        .zt-card.zt-medium .zt-score-value { color: var(--medium); }
+        .zt-card.zt-high   .zt-score-value { color: var(--high); }
+        .zt-score-detail { color: var(--muted); font-size: 12px; }
+        .zt-skipped-note { color: #94a3b8; font-style: italic; }
+        .zt-bar {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--border);
+            border-radius: 99px;
+            height: 8px;
+            overflow: hidden;
+        }
+        .zt-bar-fill { height: 100%; border-radius: 99px; transition: width 600ms ease; }
+        .zt-card-tagline { font-size: 12px; color: var(--muted); line-height: 1.45; }
+        .zt-card-fails { font-size: 12px; }
+        .zt-fails-label {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+        .zt-card-fails ul { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+        .zt-card-fails li { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.45; }
+        .zt-card-fails .dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-top: 5px;
+            flex: 0 0 8px;
+            background: var(--info);
+        }
+        .zt-card-fails .dot.critical { background: var(--critical); }
+        .zt-card-fails .dot.high     { background: var(--high); }
+        .zt-card-fails .dot.medium   { background: var(--medium); }
+        .zt-clean { font-size: 12px; color: var(--pass); }
+        @media (max-width: 900px) { .zt-grid { grid-template-columns: 1fr; } }
+
+        .two-col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-bottom: 8px;
+        }
+        @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+        .sw-card {
+            background: var(--card-2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px 18px;
+        }
+        .sw-card.sw-strength { border-top: 3px solid var(--pass); }
+        .sw-card.sw-weakness { border-top: 3px solid var(--high); }
+        .sw-card-head {
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--text);
+            margin-bottom: 10px;
+        }
+        .sw-prefix {
+            color: var(--pass);
+            font-weight: 600;
+            margin-right: 4px;
+        }
+        .check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+        .check-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            font-size: 13px;
+            line-height: 1.45;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+        .check-list li:last-child { border-bottom: none; }
+        .check-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            font-size: 11px;
+            font-weight: 700;
+            flex: 0 0 20px;
+            margin-top: 1px;
+        }
+        .check-icon.ok { background: rgba(43,182,115,0.15); color: var(--pass); border: 1px solid var(--pass); }
+        .check-icon.critical { background: rgba(217,48,48,0.18);  color: var(--critical); border: 1px solid var(--critical); }
+        .check-icon.high     { background: rgba(255,122,69,0.18); color: var(--high);     border: 1px solid var(--high); }
+        .check-icon.medium   { background: rgba(245,177,51,0.18); color: var(--medium);   border: 1px solid var(--medium); }
+        .check-body { flex: 1; }
+        .check-body .badge { margin-right: 6px; }
+
+        ol.top-findings { margin: 0; padding-left: 20px; }
+        ol.top-findings li { margin: 4px 0; font-size: 13px; }
+    </style>
+</head>
+<body>
+    <header class="hero">
+        <h1>Entra ID Conditional Access and Identity Protection Posture Assessment</h1>
+        <div class="sub">
+            Tenant: <strong>{{tenantDisplayName}}</strong> ({{tenantId}}) &nbsp;|&nbsp;
+            Generated: {{generatedAt}} &nbsp;|&nbsp;
+            Rules evaluated: {{rulesEvaluated}}
+        </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Report sections">
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="overview">Overview</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="ca">Conditional Access <span class="tab-count">{{caFindingsCount}}</span></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="idp">Identity Protection <span class="tab-count">{{idpFindingsCount}}</span></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="auth">Authentication <span class="tab-count">{{authFindingsCount}}</span></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="wi">Workload Identity <span class="tab-count">{{wiFindingsCount}}</span></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="admin">Admin &amp; PIM <span class="tab-count">{{adminFindingsCount}}</span></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="users">Users &amp; Risk <span class="tab-count">{{userFindingsCount}}</span></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="apps">Applications <span class="tab-count">{{appFindingsCount}}</span></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="recs">Recommendations <span class="tab-count">{{recommendationsCount}}</span></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="coverage">Rule Coverage <span class="tab-count">{{ruleResultsCount}}</span></button>
+    </nav>
+
+    <main class="container">
+
+        <!-- Overview tab: Executive Summary + Break-Glass Status -->
+        <div class="tab-panel active" data-tab-panel="overview" role="tabpanel">
+        <section class="card">
+            <h2>1. Executive Summary</h2>
+
+            <!-- Overall posture callout -->
+            <div class="posture-callout posture-{{overall.level}}">
+                <div class="posture-callout-label"><span class="badge {{overall.badgeClass}}">{{overall.label}}</span></div>
+                <div class="posture-callout-headline">{{overall.headline}}</div>
+                <div class="posture-callout-body">{{overall.message}}</div>
+            </div>
+
+            <p style="margin-bottom:16px;">
+                Evaluated <strong>{{rulesEvaluated}}</strong> baseline rules across Conditional Access,
+                Identity Protection, Authentication, Workload Identity, Admin &amp; PIM, Users, and Applications.
+                A total of <strong>{{findingsCount}}</strong> finding(s) were generated.
+            </p>
+
+            <!-- Headline statistics -->
+            <div class="feature-grid">
+                {{#each executiveStats}}
+                <div class="feature-stat accent-{{accent}}">
+                    <div class="feature-stat-value">{{value}}</div>
+                    <div class="feature-stat-label">{{label}}</div>
+                </div>
+                {{/each}}
+            </div>
+
+            {{#if hasPolicyState}}
+            <h3 class="exec-subhead">Conditional Access policy enforcement</h3>
+            <div class="policy-state-bars">
+                <div class="policy-state-row">
+                    <div class="policy-state-label">Enforced (On)</div>
+                    <div class="policy-state-bar"><div class="policy-state-fill" {{{policyState.enforced.barStyle}}}></div></div>
+                    <div class="policy-state-meta"><strong>{{policyState.enforced.count}}</strong> / {{policyState.total}} <span class="muted">({{policyState.enforced.percent}}%)</span></div>
+                </div>
+                <div class="policy-state-row">
+                    <div class="policy-state-label">Report-Only</div>
+                    <div class="policy-state-bar"><div class="policy-state-fill" {{{policyState.reportOnly.barStyle}}}></div></div>
+                    <div class="policy-state-meta"><strong>{{policyState.reportOnly.count}}</strong> / {{policyState.total}} <span class="muted">({{policyState.reportOnly.percent}}%)</span></div>
+                </div>
+                <div class="policy-state-row">
+                    <div class="policy-state-label">Disabled</div>
+                    <div class="policy-state-bar"><div class="policy-state-fill" {{{policyState.disabled.barStyle}}}></div></div>
+                    <div class="policy-state-meta"><strong>{{policyState.disabled.count}}</strong> / {{policyState.total}} <span class="muted">({{policyState.disabled.percent}}%)</span></div>
+                </div>
+            </div>
+            {{/if}}
+
+            <!-- Zero Trust pillar alignment -->
+            <h3 class="exec-subhead">Zero Trust pillar alignment</h3>
+            <div class="zt-grid">
+                {{#each ztPillars}}
+                <div class="zt-card zt-{{statusClass}}">
+                    <div class="zt-card-head">
+                        <div class="zt-card-icon">{{statusIcon}}</div>
+                        <div class="zt-card-title">
+                            <h4>{{name}}</h4>
+                            <span class="badge {{statusClass}}">{{status}}</span>
+                        </div>
+                    </div>
+                    <div class="zt-card-score">
+                        <div class="zt-score-value">{{scoreLabel}}</div>
+                        <div class="zt-score-detail">{{passCount}} of {{scoredTotal}} controls passing{{#if hasSkipped}} <span class="zt-skipped-note">&middot; {{skippedCount}} skipped</span>{{/if}}</div>
+                    </div>
+                    <div class="zt-bar"><div class="zt-bar-fill" {{{barStyle}}}></div></div>
+                    <div class="zt-card-tagline">{{tagline}}</div>
+                    {{#if hasTopFails}}
+                    <div class="zt-card-fails">
+                        <div class="zt-fails-label">Top gaps</div>
+                        <ul>
+                            {{#each topFails}}
+                            <li><span class="dot {{severityLower}}"></span>{{title}}</li>
+                            {{/each}}
+                        </ul>
+                    </div>
+                    {{/if}}
+                    {{#unless hasTopFails}}<div class="zt-clean">All evaluated controls passing.</div>{{/unless}}
+                </div>
+                {{/each}}
+            </div>
+
+            <!-- Key strengths & weaknesses -->
+            <h3 class="exec-subhead">Key strengths &amp; weaknesses</h3>
+            <div class="two-col">
+                <div class="sw-card sw-strength">
+                    <div class="sw-card-head">Key strengths</div>
+                    {{#if hasKeyStrengths}}
+                    <ul class="check-list">
+                        {{#each keyStrengths}}
+                        <li>
+                            <span class="check-icon ok">{{icon}}</span>
+                            <div class="check-body"><strong>{{ruleId}}</strong> &mdash; <span class="sw-prefix">{{prefix}}:</span> {{title}}</div>
+                        </li>
+                        {{/each}}
+                    </ul>
+                    {{/if}}
+                    {{#unless hasKeyStrengths}}<p class="empty">No material strengths identified.</p>{{/unless}}
+                </div>
+                <div class="sw-card sw-weakness">
+                    <div class="sw-card-head">Key weaknesses</div>
+                    {{#if hasKeyWeaknesses}}
+                    <ul class="check-list">
+                        {{#each keyWeaknesses}}
+                        <li>
+                            <span class="check-icon {{severityLower}}">!</span>
+                            <div class="check-body">
+                                <span class="badge {{severityLower}}">{{severity}}</span>
+                                <strong>{{ruleId}}</strong> &mdash; {{title}}
+                            </div>
+                        </li>
+                        {{/each}}
+                    </ul>
+                    {{/if}}
+                    {{#unless hasKeyWeaknesses}}<p class="empty">No critical, high, or medium gaps detected.</p>{{/unless}}
+                </div>
+            </div>
+
+            <h3 class="exec-subhead">Top high-risk findings</h3>
+            {{#if topFindings}}
+            <ol class="top-findings">
+                {{#each topFindings}}
+                <li>
+                    <strong>{{ruleId}}</strong> &mdash; {{title}}
+                    <span class="badge {{severityLower}}">{{severity}}</span>
+                </li>
+                {{/each}}
+            </ol>
+            {{/if}}
+            {{#unless topFindings}}
+            <p class="empty">No critical or high findings detected.</p>
+            {{/unless}}
+        </section>
+
+        <!-- Break-Glass Status -->
+        {{#if breakGlass.available}}
+        <section class="card">
+            <h2>Break-Glass / Emergency Access Status &mdash; <span class="badge {{breakGlass.statusBadge}}">{{breakGlass.statusLabel}}</span></h2>
+
+            {{#if breakGlass.isNotProvided}}
+            <div class="bg-banner warn">
+                <strong>No break-glass accounts were supplied to this assessment.</strong>
+                Break-glass / emergency-access accounts are tenant-specific and cannot be auto-discovered. The assessment
+                cannot verify that they are cloud-only, hold permanent active Global Administrator, are protected with
+                phishing-resistant MFA, are excluded from MFA Conditional Access policies, or are exercised on a 90-day cadence.
+                <div class="ref">
+                    Re-run with <code>-BreakGlassAccounts 'bg1@tenant.onmicrosoft.com','bg2@tenant.onmicrosoft.com'</code>,
+                    or <code>-SkipBreakGlassValidation</code> to record an explicit decision.
+                    Reference: <a href="{{breakGlass.referenceUrl}}" target="_blank" rel="noopener">Microsoft Entra emergency access best practices</a>.
+                </div>
+            </div>
+            {{/if}}
+
+            {{#if breakGlass.isSkipped}}
+            <div class="bg-banner warn">
+                <strong>Break-glass validation was explicitly skipped.</strong>
+                {{breakGlass.skipReason}}
+                <div class="ref">
+                    Reference: <a href="{{breakGlass.referenceUrl}}" target="_blank" rel="noopener">Microsoft Entra emergency access best practices</a>.
+                </div>
+            </div>
+            {{/if}}
+
+            {{#if breakGlass.isDefined}}
+            <div class="bg-banner info">
+                <strong>Validated {{breakGlass.resolvedCount}} of {{breakGlass.providedCount}} supplied account(s).</strong>
+                Each account is scored against the Microsoft Entra emergency access checklist:
+                cloud-only &middot; phishing-resistant MFA &middot; permanent active Global Administrator &middot;
+                excluded from MFA Conditional Access &middot; tested within 90 days.
+                <div class="ref">Reference: <a href="{{breakGlass.referenceUrl}}" target="_blank" rel="noopener">Microsoft Entra emergency access best practices</a>.</div>
+            </div>
+
+            {{#each breakGlass.accounts}}
+            <div class="bg-account {{overallStatus}}">
+                <div class="bg-account-head">
+                    <h3>{{displayName}} <span class="meta">&mdash; {{userPrincipalName}}</span></h3>
+                    {{#if overallPass}}<span class="badge low">Compliant ({{compliantCount}}/{{totalCount}})</span>{{/if}}
+                    {{#if overallFail}}<span class="badge high">Gaps ({{compliantCount}}/{{totalCount}})</span>{{/if}}
+                    {{#if overallError}}<span class="badge critical">Unresolved</span>{{/if}}
+                </div>
+                {{#if unresolved}}
+                <div class="meta">Could not be resolved: {{resolutionError}}</div>
+                {{/if}}
+                {{#if resolved}}
+                <div class="bg-flags">
+                    <div class="bg-flag {{#if cloudOnly.ok}}ok{{/if}}{{#if cloudOnly.warn}}warn{{/if}}"><div class="flag-label">Cloud-only</div><div class="flag-value">{{cloudOnly.label}}</div></div>
+                    <div class="bg-flag {{#if phishResistant.ok}}ok{{/if}}{{#if phishResistant.warn}}warn{{/if}}"><div class="flag-label">Phishing-resistant MFA</div><div class="flag-value">{{phishResistant.label}}</div></div>
+                    <div class="bg-flag {{#if gaActive.ok}}ok{{/if}}{{#if gaActive.warn}}warn{{/if}}"><div class="flag-label">Global Administrator</div><div class="flag-value">{{gaActive.label}}</div></div>
+                    <div class="bg-flag {{#if gaEligible.ok}}ok{{/if}}{{#if gaEligible.warn}}warn{{/if}}"><div class="flag-label">PIM Assignment Style</div><div class="flag-value">{{gaEligible.label}}</div></div>
+                    <div class="bg-flag {{#if mfaExcluded.ok}}ok{{/if}}{{#if mfaExcluded.warn}}warn{{/if}}"><div class="flag-label">MFA CA Exclusion</div><div class="flag-value">{{mfaExcluded.label}}</div></div>
+                    <div class="bg-flag {{#if recentTest.ok}}ok{{/if}}{{#if recentTest.warn}}warn{{/if}}"><div class="flag-label">90-day Drill</div><div class="flag-value">{{recentTest.label}}</div></div>
+                </div>
+                {{/if}}
+            </div>
+            {{/each}}
+            {{/if}}
+        </section>
+        {{/if}}
+        </div><!-- /tab-panel overview -->
+
+        <!-- 2. Conditional Access Findings -->
+        <div class="tab-panel" data-tab-panel="ca" role="tabpanel">
+        <section class="card">
+            <h2>2. Conditional Access Findings</h2>
+            {{#if caFindings}}
+            {{#each caFindings}}
+            <div class="finding severity-{{severity}}">
+                <div class="finding-head">
+                    <h3>{{ruleId}} &mdash; {{title}}</h3>
+                    <span class="badge {{severityLower}}">{{severity}}</span>
+                </div>
+                <div class="meta">Affected resources: {{affectedCount}}</div>
+                <div class="desc">{{description}}</div>
+                <div class="evidence">{{evidence}}</div>
+                {{#if hasResources}}
+                <details>
+                    <summary>Affected resources ({{affectedCount}})</summary>
+                    <ul class="resource-list">
+                        {{#each affectedResources}}
+                        <li><strong>{{name}}</strong> &mdash; <code>{{id}}</code></li>
+                        {{/each}}
+                    </ul>
+                </details>
+                {{/if}}
+                <div class="recommendation"><strong>Recommendation:</strong> {{recommendation}}</div>
+            </div>
+            {{/each}}
+            {{/if}}
+            {{#unless caFindings}}<p class="empty">No findings in this category.</p>{{/unless}}
+        </section>
+        </div><!-- /tab-panel ca -->
+
+        <!-- 3. Identity Protection Findings -->
+        <div class="tab-panel" data-tab-panel="idp" role="tabpanel">
+        <section class="card">
+            <h2>3. Identity Protection Findings</h2>
+            {{#if idpFindings}}
+            {{#each idpFindings}}
+            <div class="finding severity-{{severity}}">
+                <div class="finding-head">
+                    <h3>{{ruleId}} &mdash; {{title}}</h3>
+                    <span class="badge {{severityLower}}">{{severity}}</span>
+                </div>
+                <div class="meta">Affected resources: {{affectedCount}}</div>
+                <div class="desc">{{description}}</div>
+                <div class="evidence">{{evidence}}</div>
+                {{#if hasResources}}
+                <details>
+                    <summary>Affected resources ({{affectedCount}})</summary>
+                    <ul class="resource-list">
+                        {{#each affectedResources}}
+                        <li><strong>{{name}}</strong> &mdash; <code>{{id}}</code></li>
+                        {{/each}}
+                    </ul>
+                </details>
+                {{/if}}
+                <div class="recommendation"><strong>Recommendation:</strong> {{recommendation}}</div>
+            </div>
+            {{/each}}
+            {{/if}}
+            {{#unless idpFindings}}<p class="empty">No findings in this category.</p>{{/unless}}
+        </section>
+        </div><!-- /tab-panel idp -->
+
+        <!-- 4. Authentication Findings -->
+        <div class="tab-panel" data-tab-panel="auth" role="tabpanel">
+        <section class="card">
+            <h2>4. Authentication Findings</h2>
+            {{#if authFindings}}
+            {{#each authFindings}}
+            <div class="finding severity-{{severity}}">
+                <div class="finding-head">
+                    <h3>{{ruleId}} &mdash; {{title}}</h3>
+                    <span class="badge {{severityLower}}">{{severity}}</span>
+                </div>
+                <div class="meta">Affected resources: {{affectedCount}}</div>
+                <div class="desc">{{description}}</div>
+                <div class="evidence">{{evidence}}</div>
+                {{#if hasResources}}
+                <details>
+                    <summary>Affected resources ({{affectedCount}})</summary>
+                    <ul class="resource-list">
+                        {{#each affectedResources}}
+                        <li><strong>{{name}}</strong> &mdash; <code>{{id}}</code></li>
+                        {{/each}}
+                    </ul>
+                </details>
+                {{/if}}
+                <div class="recommendation"><strong>Recommendation:</strong> {{recommendation}}</div>
+            </div>
+            {{/each}}
+            {{/if}}
+            {{#unless authFindings}}<p class="empty">No findings in this category.</p>{{/unless}}
+        </section>
+        </div><!-- /tab-panel auth -->
+
+        <!-- 5. Workload Identity Findings -->
+        <div class="tab-panel" data-tab-panel="wi" role="tabpanel">
+        <section class="card">
+            <h2>5. Workload Identity Findings</h2>
+            {{#if wiFindings}}
+            {{#each wiFindings}}
+            <div class="finding severity-{{severity}}">
+                <div class="finding-head">
+                    <h3>{{ruleId}} &mdash; {{title}}</h3>
+                    <span class="badge {{severityLower}}">{{severity}}</span>
+                </div>
+                <div class="meta">Affected resources: {{affectedCount}}</div>
+                <div class="desc">{{description}}</div>
+                <div class="evidence">{{evidence}}</div>
+                {{#if hasResources}}
+                <details>
+                    <summary>Affected resources ({{affectedCount}})</summary>
+                    <ul class="resource-list">
+                        {{#each affectedResources}}
+                        <li><strong>{{name}}</strong> &mdash; <code>{{id}}</code></li>
+                        {{/each}}
+                    </ul>
+                </details>
+                {{/if}}
+                <div class="recommendation"><strong>Recommendation:</strong> {{recommendation}}</div>
+            </div>
+            {{/each}}
+            {{/if}}
+            {{#unless wiFindings}}<p class="empty">No findings in this category.</p>{{/unless}}
+        </section>
+        </div><!-- /tab-panel wi -->
+
+        <!-- 6. Admin Roles & PIM Findings -->
+        <div class="tab-panel" data-tab-panel="admin" role="tabpanel">
+        <section class="card">
+            <h2>6. Admin Roles &amp; PIM Findings</h2>
+            {{#if adminFindings}}
+            {{#each adminFindings}}
+            <div class="finding severity-{{severity}}">
+                <div class="finding-head">
+                    <h3>{{ruleId}} &mdash; {{title}}</h3>
+                    <span class="badge {{severityLower}}">{{severity}}</span>
+                </div>
+                <div class="meta">Affected resources: {{affectedCount}}</div>
+                <div class="desc">{{description}}</div>
+                <div class="evidence">{{evidence}}</div>
+                {{#if hasResources}}
+                <details>
+                    <summary>Affected resources ({{affectedCount}})</summary>
+                    <ul class="resource-list">
+                        {{#each affectedResources}}
+                        <li><strong>{{name}}</strong> &mdash; <code>{{id}}</code></li>
+                        {{/each}}
+                    </ul>
+                </details>
+                {{/if}}
+                <div class="recommendation"><strong>Recommendation:</strong> {{recommendation}}</div>
+            </div>
+            {{/each}}
+            {{/if}}
+            {{#unless adminFindings}}<p class="empty">No findings in this category.</p>{{/unless}}
+        </section>
+        </div><!-- /tab-panel admin -->
+
+        <!-- 7. Users & Risky Activity Findings -->
+        <div class="tab-panel" data-tab-panel="users" role="tabpanel">
+        <section class="card">
+            <h2>7. Users &amp; Risky Activity Findings</h2>
+            {{#if userFindings}}
+            {{#each userFindings}}
+            <div class="finding severity-{{severity}}">
+                <div class="finding-head">
+                    <h3>{{ruleId}} &mdash; {{title}}</h3>
+                    <span class="badge {{severityLower}}">{{severity}}</span>
+                </div>
+                <div class="meta">Affected resources: {{affectedCount}}</div>
+                <div class="desc">{{description}}</div>
+                <div class="evidence">{{evidence}}</div>
+                {{#if hasResources}}
+                <details>
+                    <summary>Affected resources ({{affectedCount}})</summary>
+                    <ul class="resource-list">
+                        {{#each affectedResources}}
+                        <li><strong>{{name}}</strong> &mdash; <code>{{id}}</code></li>
+                        {{/each}}
+                    </ul>
+                </details>
+                {{/if}}
+                <div class="recommendation"><strong>Recommendation:</strong> {{recommendation}}</div>
+            </div>
+            {{/each}}
+            {{/if}}
+            {{#unless userFindings}}<p class="empty">No findings in this category.</p>{{/unless}}
+        </section>
+        </div><!-- /tab-panel users -->
+
+        <!-- 7b. Applications & Consent Findings -->
+        <div class="tab-panel" data-tab-panel="apps" role="tabpanel">
+        <section class="card">
+            <h2>7b. Applications &amp; Consent Findings</h2>
+            {{#if appFindings}}
+            {{#each appFindings}}
+            <div class="finding severity-{{severity}}">
+                <div class="finding-head">
+                    <h3>{{ruleId}} &mdash; {{title}}</h3>
+                    <span class="badge {{severityLower}}">{{severity}}</span>
+                </div>
+                <div class="meta">Affected resources: {{affectedCount}}</div>
+                <div class="desc">{{description}}</div>
+                <div class="evidence">{{evidence}}</div>
+                {{#if hasResources}}
+                <details>
+                    <summary>Affected resources ({{affectedCount}})</summary>
+                    <ul class="resource-list">
+                        {{#each affectedResources}}
+                        <li><strong>{{name}}</strong> &mdash; <code>{{id}}</code></li>
+                        {{/each}}
+                    </ul>
+                </details>
+                {{/if}}
+                <div class="recommendation"><strong>Recommendation:</strong> {{recommendation}}</div>
+            </div>
+            {{/each}}
+            {{/if}}
+            {{#unless appFindings}}<p class="empty">No findings in this category.</p>{{/unless}}
+        </section>
+        </div><!-- /tab-panel apps -->
+
+        <!-- 8. Prioritized Recommendations -->
+        <div class="tab-panel" data-tab-panel="recs" role="tabpanel">
+        <section class="card">
+            <h2>8. Prioritized Recommendations</h2>
+            {{#if recommendations}}
+            <table class="rules">
+                <thead>
+                    <tr>
+                        <th>Severity</th><th>Rule</th><th>Title</th><th>Recommendation</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#each recommendations}}
+                    <tr>
+                        <td><span class="badge {{severityLower}}">{{severity}}</span></td>
+                        <td><code>{{ruleId}}</code></td>
+                        <td>{{title}}</td>
+                        <td>{{recommendation}}</td>
+                    </tr>
+                    {{/each}}
+                </tbody>
+            </table>
+            {{/if}}
+            {{#unless recommendations}}<p class="empty">No outstanding recommendations.</p>{{/unless}}
+        </section>
+        </div><!-- /tab-panel recs -->
+
+        <!-- Rule coverage matrix -->
+        <div class="tab-panel" data-tab-panel="coverage" role="tabpanel">
+        <section class="card">
+            <h2>Appendix A. Rule Coverage</h2>
+            <table class="rules">
+                <thead>
+                    <tr><th>Rule</th><th>Category</th><th>Severity</th><th>Status</th><th>Affected</th></tr>
+                </thead>
+                <tbody>
+                    {{#each ruleResults}}
+                    <tr>
+                        <td>
+                            <code>{{ruleId}}</code> {{title}}
+                            {{#if isSkipped}}<span class="rule-skip-reason">Skipped: {{skipReason}}</span>{{/if}}
+                        </td>
+                        <td>{{category}}</td>
+                        <td><span class="badge {{severityLower}}">{{severity}}</span></td>
+                        <td><span class="badge {{statusLower}}">{{status}}</span></td>
+                        <td>{{affectedCount}}</td>
+                    </tr>
+                    {{/each}}
+                </tbody>
+            </table>
+        </section>
+        </div><!-- /tab-panel coverage -->
+
+    </main>
+
+    <footer>
+        Generated by Entra ID Security Assessment Platform v{{generatorVersion}}
+    </footer>
+
+    <script>
+    (function () {
+        var tabs = document.querySelectorAll('nav.tabs button.tab');
+        var panels = document.querySelectorAll('.tab-panel');
+
+        function activate(name) {
+            if (!name) return;
+            var found = false;
+            tabs.forEach(function (btn) {
+                var match = btn.getAttribute('data-tab') === name;
+                btn.classList.toggle('active', match);
+                btn.setAttribute('aria-selected', match ? 'true' : 'false');
+                if (match) { found = true; }
+            });
+            panels.forEach(function (panel) {
+                panel.classList.toggle('active', panel.getAttribute('data-tab-panel') === name);
+            });
+            if (found && history.replaceState) {
+                history.replaceState(null, '', '#tab-' + name);
+            }
+        }
+
+        tabs.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                activate(btn.getAttribute('data-tab'));
+                window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+            });
+        });
+
+        // Deep-link support: #tab-ca selects the CA tab on load.
+        var initial = (location.hash || '').replace(/^#tab-/, '');
+        if (initial) { activate(initial); }
+    })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,689 @@
+{
+  "$schema": "../rule-pack-schema.json",
+  "category": "ConditionalAccess",
+  "categoryCode": "CA",
+  "version": "1.0.0",
+  "rules": [
+    {
+      "ruleId": "CA-001",
+      "category": "ConditionalAccess",
+      "title": "Require MFA for all users",
+      "description": "At least one enabled CA policy must require MFA for all users across all cloud apps.",
+      "severity": "Critical",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/policy-all-users-mfa",
+        "Zero Trust: Verify Explicitly"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "conditions.users.includeUsers", "op": "contains", "value": "All" },
+                { "path": "conditions.applications.includeApplications", "op": "contains", "value": "All" },
+                {
+                  "or": [
+                    { "path": "grantControls.builtInControls", "op": "contains", "value": "mfa" },
+                    { "path": "grantControls.authenticationStrength.id", "op": "exists" }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy enforces MFA (or stronger) for All users + All apps.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create an enabled Conditional Access policy targeting All users and All cloud apps that requires MFA or an authentication strength (e.g. phishing-resistant MFA)."
+    },
+    {
+      "ruleId": "CA-002",
+      "category": "ConditionalAccess",
+      "title": "Block legacy authentication",
+      "description": "An enabled CA policy must block legacy authentication protocols (other clients / exchangeActiveSync).",
+      "severity": "Critical",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/policy-block-legacy-authentication"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "grantControls.builtInControls", "op": "contains", "value": "block" },
+                {
+                  "or": [
+                    { "path": "conditions.clientAppTypes", "op": "contains", "value": "exchangeActiveSync" },
+                    { "path": "conditions.clientAppTypes", "op": "contains", "value": "other" }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy blocks legacy authentication client app types.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create an enabled CA policy blocking the legacy 'exchangeActiveSync' and 'other clients' client app types for all users."
+    },
+    {
+      "ruleId": "CA-003",
+      "category": "ConditionalAccess",
+      "title": "Require MFA for privileged administrator roles",
+      "description": "Privileged administrator roles (Global Admin, Privileged Role Admin, Security Admin, etc.) should be protected by a CA policy that requires MFA or phishing-resistant authentication strength.",
+      "severity": "Critical",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/policy-old-require-mfa-admin"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "conditions.users.includeRoles", "op": "nonEmpty" },
+                {
+                  "or": [
+                    { "path": "grantControls.builtInControls", "op": "contains", "value": "mfa" },
+                    { "path": "grantControls.authenticationStrength.id", "op": "exists" }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy targets directory roles and enforces MFA / authentication strength.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create a CA policy scoped to privileged directory roles (Global Administrator, Privileged Role Administrator, Security Administrator, etc.) requiring phishing-resistant MFA."
+    },
+    {
+      "ruleId": "CA-004",
+      "category": "ConditionalAccess",
+      "title": "Policies in report-only state for an extended period",
+      "description": "CA policies left in 'enabledForReportingButNotEnforced' state provide no protection. They should be promoted to enabled or removed.",
+      "severity": "Medium",
+      "logic": {
+        "target": "conditionalAccessPolicies",
+        "match": {
+          "path": "state",
+          "op": "equals",
+          "value": "enabledForReportingButNotEnforced"
+        },
+        "evidenceTemplate": "Policy '{displayName}' is in report-only state.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Review report-only policies; promote them to enabled once validated, or delete them if redundant."
+    },
+    {
+      "ruleId": "CA-005",
+      "category": "ConditionalAccess",
+      "title": "Disabled Conditional Access policies",
+      "description": "Disabled CA policies indicate either drift or unused coverage. They should be removed or re-enabled.",
+      "severity": "Low",
+      "logic": {
+        "target": "conditionalAccessPolicies",
+        "match": { "path": "state", "op": "equals", "value": "disabled" },
+        "evidenceTemplate": "Policy '{displayName}' is disabled.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Delete disabled policies that are no longer needed; re-enable any that are still required."
+    },
+    {
+      "ruleId": "CA-006",
+      "category": "ConditionalAccess",
+      "title": "Excessive user exclusions on enforced policies",
+      "description": "Enabled CA policies that exclude more than two users directly weaken the control surface.",
+      "severity": "Medium",
+      "logic": {
+        "target": "conditionalAccessPolicies",
+        "match": {
+          "and": [
+            { "path": "state", "op": "equals", "value": "enabled" },
+            { "path": "conditions.users.excludeUsers", "op": "countGt", "value": 2 }
+          ]
+        },
+        "evidenceTemplate": "Policy '{displayName}' excludes more than two individual users (excludeUsers count: {conditions.users.excludeUsers.length}).",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Move user exclusions into a break-glass group with strict membership review. Avoid excluding individual users on enforced policies."
+    },
+    {
+      "ruleId": "CA-007",
+      "category": "ConditionalAccess",
+      "title": "Sign-in frequency not configured for privileged scenarios",
+      "description": "At least one enabled CA policy should configure sign-in frequency to limit token lifetime for sensitive sessions.",
+      "severity": "Medium",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "sessionControls.signInFrequency.isEnabled", "op": "equals", "value": true }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy configures sign-in frequency session control.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Enable sign-in frequency (e.g. every 4-12 hours) on policies covering privileged users or sensitive applications."
+    },
+    {
+      "ruleId": "CA-008",
+      "category": "ConditionalAccess",
+      "title": "Device code flow is not blocked in enforced mode",
+      "description": "Device code flow is heavily abused in AiTM and consent-phishing attacks. A Conditional Access policy targeting authenticationFlows.deviceCodeFlow with Block should be enabled.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/policy-block-authentication-flows",
+        "Zero Trust: Assume Breach"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "grantControls.builtInControls", "op": "contains", "value": "block" },
+                {
+                  "or": [
+                    { "path": "displayName", "op": "matches", "value": "device.?code" },
+                    { "path": "conditions.authenticationFlows.transferMethods", "op": "contains", "value": "deviceCodeFlow" }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enforced CA policy blocks the device code authentication flow.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create an enabled CA policy targeting All users / All cloud apps, with authenticationFlows.transferMethods = deviceCodeFlow and grantControl = Block. Carve out a small allow-list group if needed (PowerShell-on-server scenarios)."
+    },
+    {
+      "ruleId": "CA-009",
+      "category": "ConditionalAccess",
+      "title": "Excessive group exclusions on enforced MFA policy",
+      "description": "Enabled MFA policies that exclude more than 3 groups significantly weaken coverage. Each exclusion group should be justified and access-reviewed.",
+      "severity": "High",
+      "logic": {
+        "target": "conditionalAccessPolicies",
+        "match": {
+          "and": [
+            { "path": "state", "op": "equals", "value": "enabled" },
+            { "path": "conditions.users.excludeGroups", "op": "countGt", "value": 3 },
+            {
+              "or": [
+                { "path": "grantControls.builtInControls", "op": "contains", "value": "mfa" },
+                { "path": "grantControls.authenticationStrength.id", "op": "exists" }
+              ]
+            }
+          ]
+        },
+        "evidenceTemplate": "MFA policy '{displayName}' excludes more than 3 groups (excludeGroups count: {conditions.users.excludeGroups.length}).",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Audit MFA exclusion groups. Keep break-glass exclusions; remove broad business groups. Replace with a single 'CA-MFA-Exclusions' group under quarterly access review."
+    },
+    {
+      "ruleId": "CA-010",
+      "category": "ConditionalAccess",
+      "title": "No country-based named location configured",
+      "description": "Country named locations enable geofencing and step-up authentication for unexpected geographies.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/location-condition"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "namedLocations",
+            "any": { "path": "type", "op": "equals", "value": "country" }
+          }
+        },
+        "evidenceTemplate": "No country-based named location exists in the tenant.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Define a Countries named location for expected operating geographies. Add a CA policy to block or step-up authenticate sign-ins from outside those countries."
+    },
+    {
+      "ruleId": "CA-011",
+      "category": "ConditionalAccess",
+      "title": "Cross-tenant default does not accept partner MFA / device compliance",
+      "description": "Without accepting MFA / compliant-device claims from trusted partner tenants, B2B users must satisfy MFA again locally. This creates friction that often leads to exceptions.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/external-id/cross-tenant-access-settings-b2b-collaboration"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "and": [
+            { "path": "crossTenantAccessDefaults", "op": "exists" },
+            {
+              "or": [
+                { "path": "crossTenantAccessDefaults.inboundTrust.isMfaAccepted",                       "op": "equals", "value": false },
+                { "path": "crossTenantAccessDefaults.inboundTrust.isCompliantDeviceAccepted",           "op": "equals", "value": false },
+                { "path": "crossTenantAccessDefaults.inboundTrust.isHybridAzureADJoinedDeviceAccepted", "op": "equals", "value": false }
+              ]
+            }
+          ]
+        },
+        "evidenceTemplate": "Cross-tenant defaults: MFA accepted={crossTenantAccessDefaults.inboundTrust.isMfaAccepted}, Compliant device={crossTenantAccessDefaults.inboundTrust.isCompliantDeviceAccepted}, Hybrid AAD={crossTenantAccessDefaults.inboundTrust.isHybridAzureADJoinedDeviceAccepted}.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Configure per-partner trust to accept MFA claims (and ideally compliant-device claims) from tenants with confirmed reciprocal security standards. Avoid blanket exceptions in CA policies."
+    },
+    {
+      "ruleId": "CA-012",
+      "category": "ConditionalAccess",
+      "title": "Cross-tenant inbound B2B collaboration is open to All applications",
+      "description": "Allowing all users / all applications inbound is overly permissive. Restrict to specific apps where business need is established.",
+      "severity": "Medium",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "and": [
+            { "path": "crossTenantAccessDefaults", "op": "exists" },
+            { "path": "crossTenantAccessDefaults.b2bCollaborationInbound.applicationsScope", "op": "equals", "value": "allowed" }
+          ]
+        },
+        "evidenceTemplate": "Inbound B2B collaboration applications scope = '{crossTenantAccessDefaults.b2bCollaborationInbound.applicationsScope}'.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Restrict default B2B collaboration inbound applications to a curated list. Allow specific apps per-partner via cross-tenant access settings."
+    },
+    {
+      "ruleId": "CA-013",
+      "category": "ConditionalAccess",
+      "title": "Duplicate Conditional Access policies detected",
+      "description": "Two or more Conditional Access policies share an identical functional fingerprint (same users, groups, roles, applications, conditions, controls, and session settings). Duplicates can be true redundancy (two enabled clones), configuration drift (an enabled policy with a forgotten report-only or disabled twin), or copies left behind during a change. Each adds audit noise and increases the chance of conflicting future edits. The fingerprint deliberately ignores policy name and state so renames and partial roll-outs are still detected.",
+      "severity": "Low",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/plan-conditional-access#manage-conditional-access-policies"
+      ],
+      "logic": {
+        "target": "policyDuplicateGroups",
+        "match": { "path": "policyCount", "op": "gt", "value": 1 },
+        "evidenceTemplate": "{policyCount} policies share scope and controls ({duplicateKind}: enabled={enabledCount}, report-only={reportOnlyCount}, disabled={disabledCount}). Scope: {scopeSummary}. Policies: {policyList}.",
+        "resourceIdField": "fingerprint",
+        "resourceNameField": "scopeSummary"
+      },
+      "recommendation": "Consolidate the duplicates into a single canonical policy. If both must coexist (e.g. an enabled policy plus a report-only canary for a staged change), encode that intent in the policy name or description and delete the duplicate once the rollout is complete. Remove disabled/clone leftovers."
+    },
+    {
+      "ruleId": "CA-014",
+      "category": "ConditionalAccess",
+      "title": "Inconsistent or ambiguous CA policy naming",
+      "description": "Policy names that contain 'placeholder', 'merged', 'temp', 'test', or 'demo' suggest abandoned drafts that should be renamed, documented, or removed.",
+      "severity": "Low",
+      "logic": {
+        "target": "conditionalAccessPolicies",
+        "match": {
+          "path": "displayName",
+          "op": "matches",
+          "value": "(placeholder|merged|temp|test|demo|wip|draft|untitled|copy)"
+        },
+        "evidenceTemplate": "Policy '{displayName}' uses an ambiguous / placeholder name.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Adopt a consistent naming convention e.g. [CA-NNN] [Action] - [Users] - [Apps/Conditions]. Document purpose, owner and last review date for each policy."
+    },
+    {
+      "ruleId": "CA-015",
+      "category": "ConditionalAccess",
+      "title": "Require MFA for guest / external users",
+      "description": "Microsoft recommends a dedicated Conditional Access policy that requires MFA (or stronger) for B2B guest and external users. The default tenant guest policy is not equivalent — it does not enforce MFA. Without this, guest sessions are protected only by the home-tenant security posture you do not control.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/policy-all-users-mfa-strength",
+        "Microsoft CA template: Require multifactor authentication for guest access"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "conditions.users.includeUsers", "op": "contains", "value": "GuestsOrExternalUsers" },
+                {
+                  "or": [
+                    { "path": "grantControls.builtInControls", "op": "contains", "value": "mfa" },
+                    { "path": "grantControls.authenticationStrength.id", "op": "exists" }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy targets GuestsOrExternalUsers with MFA / authentication strength.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create an enabled CA policy with includeUsers = GuestsOrExternalUsers, includeApplications = All, and grant = MFA (or phishing-resistant strength) so external collaborators authenticate against your bar regardless of their home tenant."
+    },
+    {
+      "ruleId": "CA-016",
+      "category": "ConditionalAccess",
+      "title": "Require MFA for the Microsoft Azure Management app",
+      "description": "ARM, the Azure portal, az CLI, Cloud Shell and the Azure mobile app all share one app id (797f4846-ba00-4fd7-ba43-dac1f8f63013). A dedicated CA policy must require MFA against this app — even if a general 'MFA for all users' policy exists, an explicit policy avoids accidental exclusions weakening cloud-management access.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/policy-old-require-mfa-azure-mgmt",
+        "Microsoft CA template: Require multifactor authentication for Azure management"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "conditions.applications.includeApplications", "op": "contains", "value": "797f4846-ba00-4fd7-ba43-dac1f8f63013" },
+                {
+                  "or": [
+                    { "path": "grantControls.builtInControls", "op": "contains", "value": "mfa" },
+                    { "path": "grantControls.authenticationStrength.id", "op": "exists" }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy targets the 'Microsoft Azure Management' app (797f4846-ba00-4fd7-ba43-dac1f8f63013) with MFA / authentication strength.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create an enabled CA policy targeting includeApplications = 797f4846-ba00-4fd7-ba43-dac1f8f63013, includeUsers = All (or all admin roles), and grant = phishing-resistant MFA."
+    },
+    {
+      "ruleId": "CA-017",
+      "category": "ConditionalAccess",
+      "title": "Persistent browser session not disabled by Conditional Access",
+      "description": "Persistent browser sessions ('Stay signed in?') let cookies survive browser restarts. A Conditional Access session control with persistentBrowser.mode = 'never' should be enforced so tokens are not retained on potentially shared or compromised devices.",
+      "severity": "Low",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/howto-conditional-access-session-lifetime#persistent-browser-session",
+        "Microsoft CA template: No persistent browser session"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "sessionControls.persistentBrowser.isEnabled", "op": "equals", "value": true },
+                { "path": "sessionControls.persistentBrowser.mode", "op": "equals", "value": "never" }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy disables persistent browser sessions (persistentBrowser.mode = 'never').",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Add an enabled CA policy targeting All users (with break-glass exclusion) on browser client type, with session control persistentBrowser.mode = 'never'. Combine with a sign-in-frequency control for sensitive applications."
+    },
+    {
+      "ruleId": "CA-018",
+      "category": "ConditionalAccess",
+      "title": "No app-protection / approved-client-app requirement for mobile platforms",
+      "description": "Mobile sessions should be funnelled through Intune-managed apps (compliantApplication) or apps that participate in App Protection Policies (approvedApplication). Without this, BYOD iOS/Android devices can use any browser or native client with no DLP control.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/howto-policy-approved-app-or-app-protection",
+        "Microsoft CA template: Require approved client apps or app protection"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                {
+                  "or": [
+                    { "path": "conditions.platforms.includePlatforms", "op": "contains", "value": "iOS" },
+                    { "path": "conditions.platforms.includePlatforms", "op": "contains", "value": "android" }
+                  ]
+                },
+                {
+                  "or": [
+                    { "path": "grantControls.builtInControls", "op": "contains", "value": "approvedApplication" },
+                    { "path": "grantControls.builtInControls", "op": "contains", "value": "compliantApplication" }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy targets iOS/Android with grant = approvedApplication or compliantApplication.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create an enabled CA policy with includePlatforms = [iOS, android], includeApplications = All (or M365 / Exchange / SharePoint), and grant = Require approved client app OR Require app protection policy."
+    },
+    {
+      "ruleId": "CA-019",
+      "category": "ConditionalAccess",
+      "title": "No 'require compliant or hybrid-joined device' policy",
+      "description": "A Zero Trust baseline restricts authenticated access to devices that are Intune-compliant or Entra-hybrid-joined. Without this, authenticated sessions can originate from unmanaged endpoints regardless of MFA status.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/howto-conditional-access-policy-compliant-device",
+        "Microsoft CA template: Require a compliant device, hybrid Entra joined device, or multifactor authentication for all users"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "conditions.users.includeUsers", "op": "contains", "value": "All" },
+                { "path": "conditions.applications.includeApplications", "op": "contains", "value": "All" },
+                {
+                  "or": [
+                    { "path": "grantControls.builtInControls", "op": "contains", "value": "compliantDevice" },
+                    { "path": "grantControls.builtInControls", "op": "contains", "value": "domainJoinedDevice" }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy requires compliantDevice or domainJoinedDevice for All users + All apps.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create an enabled CA policy targeting All users + All apps with grant = (Require device to be marked as compliant) OR (Require Hybrid Entra joined device). Combine with MFA for users on unmanaged devices."
+    },
+    {
+      "ruleId": "CA-020",
+      "category": "ConditionalAccess",
+      "title": "No block policy for unknown / unsupported device platforms",
+      "description": "Microsoft recommends blocking sign-ins from device platforms outside the supported set (Windows, macOS, iOS, Android). The canonical template uses includePlatforms = 'all' with excludePlatforms = [the supported list] and grant = block. Without it, Linux desktops, ChromeOS, IoT devices and unrecognised user-agents can authenticate freely.",
+      "severity": "Low",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/howto-policy-unknown-unsupported-device",
+        "Microsoft CA template: Block access for unknown or unsupported device platform"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "conditions.platforms.includePlatforms", "op": "contains", "value": "all" },
+                { "path": "conditions.platforms.excludePlatforms", "op": "nonEmpty" },
+                { "path": "grantControls.builtInControls", "op": "contains", "value": "block" }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy blocks unknown/unsupported device platforms (includePlatforms = all, excludePlatforms = supported list, grant = block).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create an enabled CA policy with includePlatforms = all, excludePlatforms = [windows, macOS, iOS, android, linux] (whichever you support), and grant = block. Carve out a small allow-list group for legitimate exceptions."
+    },
+    {
+      "ruleId": "CA-021",
+      "category": "ConditionalAccess",
+      "title": "Token protection for sign-in sessions not enabled",
+      "description": "Token Protection (sometimes called token binding) cryptographically binds refresh tokens to the originating device, neutralising the primary impact of token-theft / AiTM phishing. Without this session control, a stolen refresh token replays from any device. This is Microsoft's current strongest mitigation for AiTM scenarios.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/concept-token-protection",
+        "Microsoft CA template: Require token protection for sign-in sessions"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "sessionControls.secureSignInSession.isEnabled", "op": "equals", "value": true }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy enforces Token Protection (sessionControls.secureSignInSession.isEnabled = true).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Pilot Token Protection on Windows clients first (Exchange + SharePoint + Teams on Windows are supported today). Create an enabled CA policy with conditions.platforms.includePlatforms = [windows], applications = the supported set, and sessionControls.secureSignInSession.isEnabled = true."
+    },
+    {
+      "ruleId": "CA-022",
+      "category": "ConditionalAccess",
+      "title": "Privileged admins are not protected by a phishing-resistant authentication strength",
+      "description": "CA-003 only verifies that an MFA-style control covers admin roles. Microsoft's Protect-Administrator template raises that bar: every enabled policy that targets directory roles should use the built-in 'Phishing-resistant MFA' authentication strength (00000000-0000-0000-0000-000000000004) — or a custom strength whose allowedCombinations are made up entirely of FIDO2, Windows Hello for Business, or x509 certificate-MFA. Other strengths (including ones that accept TAP one-time, push notifications, or SMS) do not satisfy this baseline.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/authentication/concept-authentication-strengths",
+        "Microsoft CA template: Require phishing-resistant multifactor authentication for administrators"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": { "path": "tenantBaselineCoverage.adminPrmfaCovered", "op": "notEquals", "value": true },
+        "evidenceTemplate": "No enabled CA policy targets directory roles AND uses an authentication strength classified as phishing-resistant (built-in PRMFA id, or a custom strength whose allowedCombinations are all PR methods).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Either: (a) clone the built-in 'Phishing-resistant MFA' strength (00000000-0000-0000-0000-000000000004) and assign it to your admin-roles CA policy; OR (b) ensure your custom admin authentication strength accepts ONLY fido2, windowsHelloForBusiness, x509CertificateMultiFactor combinations."
+    },
+    {
+      "ruleId": "CA-023",
+      "category": "ConditionalAccess",
+      "title": "Sign-in frequency not configured for privileged administrator roles",
+      "description": "CA-007 verifies that a sign-in-frequency policy exists somewhere in the tenant. Microsoft's Protect-Administrator template additionally requires a sign-in-frequency control scoped specifically to directory roles (typically every 4 hours), to limit the blast radius of a stolen admin refresh token.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/howto-conditional-access-session-lifetime",
+        "Microsoft CA template: Require reauthentication and disable browser persistence for administrators"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "conditionalAccessPolicies",
+            "any": {
+              "and": [
+                { "path": "state", "op": "equals", "value": "enabled" },
+                { "path": "conditions.users.includeRoles", "op": "nonEmpty" },
+                { "path": "sessionControls.signInFrequency.isEnabled", "op": "equals", "value": true }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled CA policy scopes a sign-in-frequency session control to directory roles.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Add an enabled CA policy with includeRoles = your privileged role list, sessionControls.signInFrequency.value = 4, frequencyInterval = 'timeBased' (hours), and persistentBrowser.mode = 'never'."
+    },
+    {
+      "ruleId": "CA-024",
+      "category": "ConditionalAccess",
+      "title": "Country named location exists but no policy consumes it",
+      "description": "CA-010 verifies that a country-typed named location is defined. Defining a location with no policy to act on it provides no protection. There must be at least one enabled CA policy that uses a location condition AND grants block, so unexpected geographies are actually rejected (or step-up authenticated).",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/conditional-access/location-condition",
+        "Microsoft CA template: Block access from countries / regions"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "and": [
+            {
+              "path": "namedLocations",
+              "any": { "path": "type", "op": "equals", "value": "country" }
+            },
+            {
+              "not": {
+                "path": "conditionalAccessPolicies",
+                "any": {
+                  "and": [
+                    { "path": "state", "op": "equals", "value": "enabled" },
+                    { "path": "grantControls.builtInControls", "op": "contains", "value": "block" },
+                    {
+                      "or": [
+                        { "path": "conditions.locations.includeLocations", "op": "nonEmpty" },
+                        { "path": "conditions.locations.excludeLocations", "op": "nonEmpty" }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "evidenceTemplate": "Country named location is defined but no enabled CA policy uses a location condition with grant = block.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create an enabled CA policy with conditions.locations.includeLocations = All, excludeLocations = [your trusted-countries named location id], grant = block. Document the trusted-country list and review quarterly."
+    }
+  ]
+}

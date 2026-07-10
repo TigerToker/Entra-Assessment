@@ -1,0 +1,82 @@
+{
+  "$schema": "../rule-pack-schema.json",
+  "category": "IdentityProtection",
+  "categoryCode": "IDP",
+  "version": "1.0.0",
+  "rules": [
+    {
+      "ruleId": "IDP-001",
+      "category": "IdentityProtection",
+      "title": "User-risk policy not enforced",
+      "description": "Microsoft Entra ID Protection user-risk should drive remediation (password change) via a CA policy targeting userRiskLevels.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/id-protection/howto-identity-protection-configure-risk-policies"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "identityProtectionPolicies",
+            "any": {
+              "and": [
+                { "path": "policyType", "op": "equals", "value": "userRisk" },
+                { "path": "state", "op": "equals", "value": "enabled" }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled user-risk policy is in place (neither legacy IDP nor CA-based).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create a CA policy that requires password change (or block) when userRiskLevels include 'high'. Combine with MFA."
+    },
+    {
+      "ruleId": "IDP-002",
+      "category": "IdentityProtection",
+      "title": "Sign-in risk policy not enforced",
+      "description": "Sign-in risk should trigger MFA or block via a CA policy targeting signInRiskLevels.",
+      "severity": "High",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "identityProtectionPolicies",
+            "any": {
+              "and": [
+                { "path": "policyType", "op": "equals", "value": "signInRisk" },
+                { "path": "state", "op": "equals", "value": "enabled" }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "No enabled sign-in-risk policy is in place.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create a CA policy that requires MFA when signInRiskLevels include 'medium' or 'high'."
+    },
+    {
+      "ruleId": "IDP-003",
+      "category": "IdentityProtection",
+      "title": "Risk policy includes only 'high' threshold",
+      "description": "Best practice: enforce remediation starting at 'medium' risk. Policies that only act on 'high' miss earlier signals.",
+      "severity": "Medium",
+      "logic": {
+        "target": "identityProtectionPolicies",
+        "match": {
+          "and": [
+            { "path": "state", "op": "equals", "value": "enabled" },
+            { "path": "riskLevels", "op": "countEquals", "value": 1 },
+            { "path": "riskLevels", "op": "contains", "value": "high" }
+          ]
+        },
+        "evidenceTemplate": "Policy '{displayName}' ({policyType}) acts only on 'high' risk level.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Include 'medium' in the risk levels covered by the policy for earlier remediation."
+    }
+  ]
+}

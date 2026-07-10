@@ -1,0 +1,215 @@
+{
+  "$schema": "../rule-pack-schema.json",
+  "category": "Authentication",
+  "categoryCode": "AUTH",
+  "version": "1.0.0",
+  "rules": [
+    {
+      "ruleId": "AUTH-001",
+      "category": "Authentication",
+      "title": "SMS authentication method is enabled",
+      "description": "SMS is susceptible to SIM-swap and interception. It should be disabled in favor of phishing-resistant methods.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/authentication/concept-authentication-methods"
+      ],
+      "logic": {
+        "target": "authenticationMethods",
+        "match": {
+          "and": [
+            { "path": "id", "op": "equals", "value": "Sms" },
+            { "path": "state", "op": "equals", "value": "enabled" }
+          ]
+        },
+        "evidenceTemplate": "Authentication method 'SMS' is enabled.",
+        "resourceIdField": "id",
+        "resourceNameField": "id"
+      },
+      "recommendation": "Disable SMS in the authentication methods policy. Promote Microsoft Authenticator (passwordless / push with number match), FIDO2 / passkeys, or Windows Hello for Business."
+    },
+    {
+      "ruleId": "AUTH-002",
+      "category": "Authentication",
+      "title": "Voice call authentication method is enabled",
+      "description": "Voice call is a legacy MFA method that should be disabled.",
+      "severity": "High",
+      "logic": {
+        "target": "authenticationMethods",
+        "match": {
+          "and": [
+            { "path": "id", "op": "equals", "value": "Voice" },
+            { "path": "state", "op": "equals", "value": "enabled" }
+          ]
+        },
+        "evidenceTemplate": "Authentication method 'Voice' is enabled.",
+        "resourceIdField": "id",
+        "resourceNameField": "id"
+      },
+      "recommendation": "Disable voice in the authentication methods policy."
+    },
+    {
+      "ruleId": "AUTH-003",
+      "category": "Authentication",
+      "title": "FIDO2 / passkeys not enabled",
+      "description": "Phishing-resistant authentication (FIDO2 / passkeys) should be enabled and offered as a primary option.",
+      "severity": "Medium",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "authenticationMethods",
+            "any": {
+              "and": [
+                { "path": "id", "op": "equals", "value": "Fido2" },
+                { "path": "state", "op": "equals", "value": "enabled" }
+              ]
+            }
+          }
+        },
+        "evidenceTemplate": "FIDO2 / passkey authentication method is not enabled.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Enable FIDO2 in the authentication methods policy and roll out passkey / hardware security keys, especially for administrators."
+    },
+    {
+      "ruleId": "AUTH-004",
+      "category": "Authentication",
+      "title": "No phishing-resistant authentication strength defined",
+      "description": "At least one authentication strength using a phishing-resistant combination (FIDO2, Windows Hello, certificate-based) should exist.",
+      "severity": "Medium",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "not": {
+            "path": "authenticationStrengths",
+            "any": {
+              "path": "allowedCombinations",
+              "any": {
+                "or": [
+                  { "op": "equals", "value": "fido2" },
+                  { "op": "equals", "value": "windowsHelloForBusiness" },
+                  { "op": "equals", "value": "x509CertificateMultiFactor" }
+                ]
+              }
+            }
+          }
+        },
+        "evidenceTemplate": "No authentication strength includes a phishing-resistant combination (FIDO2, Windows Hello, or x509 certificate MFA).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Create / use the built-in 'Phishing-resistant MFA' authentication strength and reference it from CA policies covering admins."
+    },
+    {
+      "ruleId": "AUTH-006",
+      "category": "Authentication",
+      "title": "Software OATH (TOTP) is enabled tenant-wide",
+      "description": "Software OATH (TOTP authenticator apps) is susceptible to AiTM real-time phishing and is weaker than phishing-resistant methods. It should be scoped to specific user groups, not All users.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/authentication/concept-authentication-methods"
+      ],
+      "logic": {
+        "target": "authenticationMethods",
+        "match": {
+          "and": [
+            { "path": "id", "op": "equals", "value": "SoftwareOath" },
+            { "path": "state", "op": "equals", "value": "enabled" },
+            {
+              "path": "includeTargets",
+              "any": { "path": "id", "op": "equals", "value": "all_users" }
+            }
+          ]
+        },
+        "evidenceTemplate": "Software OATH is enabled tenant-wide (includeTargets contains 'all_users').",
+        "resourceIdField": "id",
+        "resourceNameField": "id"
+      },
+      "recommendation": "Restrict Software OATH to specific groups that require hardware-token / TOTP-only workflows. Prefer FIDO2 passkeys or Microsoft Authenticator passwordless."
+    },
+    {
+      "ruleId": "AUTH-007",
+      "category": "Authentication",
+      "title": "Authentication-method registration not enforced",
+      "description": "Without a registration campaign, users can defer MFA registration indefinitely. Enforce registration for Microsoft Authenticator and FIDO2.",
+      "severity": "Medium",
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "and": [
+            {
+              "path": "authenticationMethods",
+              "any": {
+                "and": [
+                  { "path": "id", "op": "in", "value": ["MicrosoftAuthenticator", "Fido2"] },
+                  { "path": "state", "op": "equals", "value": "enabled" }
+                ]
+              }
+            },
+            {
+              "not": {
+                "path": "authenticationMethods",
+                "any": {
+                  "and": [
+                    { "path": "id", "op": "in", "value": ["MicrosoftAuthenticator", "Fido2"] },
+                    { "path": "state", "op": "equals", "value": "enabled" },
+                    { "path": "rawConfig.registrationEnforced", "op": "equals", "value": true }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "evidenceTemplate": "No enabled MFA method (MicrosoftAuthenticator / FIDO2) has registrationEnforced = true.",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Enable the combined registration campaign for Microsoft Authenticator and set registrationEnforced = true. Target ≥95% MFA coverage."
+    },
+    {
+      "ruleId": "AUTH-008",
+      "category": "Authentication",
+      "title": "X.509 Certificate-Based Authentication disabled",
+      "description": "CBA provides phishing-resistant MFA for regulated workloads and as a fallback to FIDO2. Disabled tenant-wide limits Zero Trust maturity for those scenarios.",
+      "severity": "Info",
+      "logic": {
+        "target": "authenticationMethods",
+        "match": {
+          "and": [
+            { "path": "id", "op": "equals", "value": "X509Certificate" },
+            { "path": "state", "op": "equals", "value": "disabled" }
+          ]
+        },
+        "evidenceTemplate": "X509Certificate authentication method is disabled.",
+        "resourceIdField": "id",
+        "resourceNameField": "id"
+      },
+      "recommendation": "Evaluate CBA for regulated / high-value scenarios (government, finance, healthcare) where FIDO2 isn't feasible (shared workstations, kiosks)."
+    },
+    {
+      "ruleId": "AUTH-009",
+      "category": "Authentication",
+      "title": "Authentication-methods policy migration not complete",
+      "description": "Microsoft retired the legacy per-user MFA + 'Authentication methods (legacy)' tenant settings on 30 September 2025. Tenants whose `policyMigrationState` is not `migrationComplete` are still serving methods from legacy sources — the unified authentication methods policy is not the single source of truth, settings drift between consoles, and some new method controls (registration campaign, system-preferred MFA) only act on the unified policy. Until migration completes, AUTH-001..008 may report stale state.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/authentication/how-to-authentication-methods-manage",
+        "Migrate to the Authentication methods policy (deprecation of legacy MFA / SSPR settings)"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "and": [
+            { "path": "authenticationMethodsPolicyMeta.policyMigrationState", "op": "exists" },
+            { "path": "authenticationMethodsPolicyMeta.policyMigrationState", "op": "notEquals", "value": "migrationComplete" }
+          ]
+        },
+        "evidenceTemplate": "authenticationMethodsPolicy.policyMigrationState = '{authenticationMethodsPolicyMeta.policyMigrationState}' (expected 'migrationComplete').",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "In the Entra admin center → Protection → Authentication methods → Manage migration, work through the wizard to consolidate legacy MFA and SSPR settings into the unified policy, then set state = Migration Complete. Validate that all required methods (Authenticator, FIDO2, CBA) are enabled in the unified policy before completing migration."
+    }
+  ]
+}

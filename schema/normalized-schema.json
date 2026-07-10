@@ -1,0 +1,482 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://entra-assessment/schema/normalized-schema.json",
+  "title": "Entra ID Security Assessment - Normalized Tenant Data",
+  "description": "Canonical shape produced by /collector/export.ps1 and consumed by /engine/evaluator.ps1.",
+  "type": "object",
+  "required": [
+    "metadata",
+    "conditionalAccessPolicies",
+    "identityProtectionPolicies",
+    "authenticationMethods",
+    "authenticationStrengths",
+    "servicePrincipals",
+    "applications",
+    "directoryRoleAssignments"
+  ],
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "required": ["tenantId", "collectedAt", "collectorVersion"],
+      "properties": {
+        "tenantId":         { "type": "string" },
+        "tenantDisplayName":{ "type": "string" },
+        "collectedAt":      { "type": "string", "format": "date-time" },
+        "collectorVersion": { "type": "string" },
+        "scopesGranted":    { "type": "array", "items": { "type": "string" } }
+      }
+    },
+
+    "conditionalAccessPolicies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "displayName", "state"],
+        "properties": {
+          "id":           { "type": "string" },
+          "displayName":  { "type": "string" },
+          "state":        { "type": "string", "enum": ["enabled", "disabled", "enabledForReportingButNotEnforced"] },
+          "createdDateTime":  { "type": ["string", "null"] },
+          "modifiedDateTime": { "type": ["string", "null"] },
+          "conditions": {
+            "type": "object",
+            "properties": {
+              "users": {
+                "type": "object",
+                "properties": {
+                  "includeUsers":  { "type": "array", "items": { "type": "string" } },
+                  "excludeUsers":  { "type": "array", "items": { "type": "string" } },
+                  "includeGroups": { "type": "array", "items": { "type": "string" } },
+                  "excludeGroups": { "type": "array", "items": { "type": "string" } },
+                  "includeRoles":  { "type": "array", "items": { "type": "string" } },
+                  "excludeRoles":  { "type": "array", "items": { "type": "string" } }
+                }
+              },
+              "applications": {
+                "type": "object",
+                "properties": {
+                  "includeApplications": { "type": "array", "items": { "type": "string" } },
+                  "excludeApplications": { "type": "array", "items": { "type": "string" } },
+                  "userActions":         { "type": "array", "items": { "type": "string" } }
+                }
+              },
+              "clientAppTypes":    { "type": "array", "items": { "type": "string" } },
+              "platforms": {
+                "type": "object",
+                "properties": {
+                  "includePlatforms": { "type": "array", "items": { "type": "string" } },
+                  "excludePlatforms": { "type": "array", "items": { "type": "string" } }
+                }
+              },
+              "locations": {
+                "type": "object",
+                "properties": {
+                  "includeLocations": { "type": "array", "items": { "type": "string" } },
+                  "excludeLocations": { "type": "array", "items": { "type": "string" } }
+                }
+              },
+              "userRiskLevels":    { "type": "array", "items": { "type": "string" } },
+              "signInRiskLevels":  { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "grantControls": {
+            "type": ["object", "null"],
+            "properties": {
+              "operator":        { "type": ["string", "null"] },
+              "builtInControls": { "type": "array", "items": { "type": "string" } },
+              "authenticationStrength": {
+                "type": ["object", "null"],
+                "properties": {
+                  "id":          { "type": "string" },
+                  "displayName": { "type": "string" }
+                }
+              }
+            }
+          },
+          "sessionControls": {
+            "type": ["object", "null"],
+            "properties": {
+              "signInFrequency": {
+                "type": ["object", "null"],
+                "properties": {
+                  "isEnabled":         { "type": "boolean" },
+                  "type":              { "type": ["string", "null"] },
+                  "value":             { "type": ["integer", "null"] },
+                  "frequencyInterval": { "type": ["string", "null"] }
+                }
+              },
+              "persistentBrowser": {
+                "type": ["object", "null"],
+                "properties": {
+                  "isEnabled": { "type": "boolean" },
+                  "mode":      { "type": ["string", "null"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "identityProtectionPolicies": {
+      "type": "array",
+      "description": "User-risk and sign-in-risk policies, sourced from CA policies that pivot on userRiskLevels/signInRiskLevels and from legacy IdentityProtection policies.",
+      "items": {
+        "type": "object",
+        "required": ["id", "policyType"],
+        "properties": {
+          "id":           { "type": "string" },
+          "displayName":  { "type": "string" },
+          "policyType":   { "type": "string", "enum": ["userRisk", "signInRisk"] },
+          "state":        { "type": "string" },
+          "riskLevels":   { "type": "array", "items": { "type": "string" } },
+          "controls":     { "type": "array", "items": { "type": "string" } },
+          "source":       { "type": "string", "enum": ["conditionalAccess", "identityProtectionLegacy"] }
+        }
+      }
+    },
+
+    "authenticationMethods": {
+      "type": "array",
+      "description": "Per-method configuration from /policies/authenticationMethodsPolicy/authenticationMethodConfigurations.",
+      "items": {
+        "type": "object",
+        "required": ["id", "state"],
+        "properties": {
+          "id":              { "type": "string" },
+          "state":           { "type": "string", "enum": ["enabled", "disabled"] },
+          "includeTargets":  { "type": "array" },
+          "excludeTargets":  { "type": "array" },
+          "rawConfig":       { "type": "object" }
+        }
+      }
+    },
+
+    "authenticationStrengths": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "displayName"],
+        "properties": {
+          "id":                 { "type": "string" },
+          "displayName":        { "type": "string" },
+          "policyType":         { "type": "string" },
+          "requirementsSatisfied": { "type": ["string", "null"] },
+          "allowedCombinations":{ "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+
+    "servicePrincipals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "displayName", "appId"],
+        "properties": {
+          "id":                       { "type": "string" },
+          "appId":                    { "type": "string" },
+          "displayName":              { "type": "string" },
+          "servicePrincipalType":     { "type": "string" },
+          "accountEnabled":           { "type": ["boolean", "null"] },
+          "appOwnerOrganizationId":   { "type": ["string", "null"] },
+          "homeTenantSameAsTenant":   { "type": ["boolean", "null"] },
+          "tags":                     { "type": "array", "items": { "type": "string" } },
+          "permissions": {
+            "type": "array",
+            "description": "Resolved app-role (application) and delegated (oauth2) permissions.",
+            "items": {
+              "type": "object",
+              "required": ["value", "permissionType"],
+              "properties": {
+                "value":                 { "type": "string" },
+                "permissionType":        { "type": "string", "enum": ["application", "delegated"] },
+                "resourceAppId":         { "type": ["string", "null"] },
+                "resourceDisplayName":   { "type": ["string", "null"] },
+                "consentType":           { "type": ["string", "null"] },
+                "principalId":           { "type": ["string", "null"] }
+              }
+            }
+          },
+          "roles": {
+            "type": "array",
+            "description": "Directory roles assigned to this service principal.",
+            "items": {
+              "type": "object",
+              "required": ["roleDefinitionId", "displayName"],
+              "properties": {
+                "roleDefinitionId":   { "type": "string" },
+                "displayName":        { "type": "string" },
+                "isBuiltIn":          { "type": ["boolean", "null"] },
+                "isPrivileged":       { "type": ["boolean", "null"] },
+                "directoryScopeId":   { "type": ["string", "null"] }
+              }
+            }
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["type", "startDate", "expiryDate"],
+              "properties": {
+                "keyId":       { "type": ["string", "null"] },
+                "type":        { "type": "string", "enum": ["secret", "certificate"] },
+                "displayName": { "type": ["string", "null"] },
+                "startDate":   { "type": ["string", "null"] },
+                "expiryDate":  { "type": ["string", "null"] },
+                "isExpired":   { "type": "boolean" },
+                "daysUntilExpiry":   { "type": ["integer", "null"] },
+                "lifetimeDays":      { "type": ["integer", "null"] }
+              }
+            }
+          },
+          "signInAudience":     { "type": ["string", "null"] }
+        }
+      }
+    },
+
+    "applications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "appId", "displayName"],
+        "properties": {
+          "id":                   { "type": "string" },
+          "appId":                { "type": "string" },
+          "displayName":          { "type": "string" },
+          "signInAudience":       { "type": ["string", "null"] },
+          "publisherDomain":      { "type": ["string", "null"] },
+          "requestedPermissions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value":           { "type": "string" },
+                "permissionType":  { "type": "string", "enum": ["application", "delegated"] },
+                "resourceAppId":   { "type": ["string", "null"] }
+              }
+            }
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["type", "startDate", "expiryDate"],
+              "properties": {
+                "keyId":             { "type": ["string", "null"] },
+                "type":              { "type": "string", "enum": ["secret", "certificate"] },
+                "displayName":       { "type": ["string", "null"] },
+                "startDate":         { "type": ["string", "null"] },
+                "expiryDate":        { "type": ["string", "null"] },
+                "isExpired":         { "type": "boolean" },
+                "daysUntilExpiry":   { "type": ["integer", "null"] },
+                "lifetimeDays":      { "type": ["integer", "null"] }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "directoryRoleAssignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id":                       { "type": "string" },
+          "principalId":              { "type": "string" },
+          "principalType":            { "type": "string" },
+          "principalDisplayName":     { "type": ["string", "null"] },
+          "principalUserPrincipalName": { "type": ["string", "null"] },
+          "principalIsGuest":         { "type": ["boolean", "null"] },
+          "principalIsCloudOnly":     { "type": ["boolean", "null"] },
+          "roleDefinitionId":         { "type": "string" },
+          "roleDisplayName":          { "type": "string" },
+          "isPrivileged":             { "type": ["boolean", "null"] },
+          "directoryScopeId":         { "type": ["string", "null"] }
+        }
+      }
+    },
+
+    "pimEligibleAssignments": {
+      "type": "array",
+      "description": "Microsoft Entra PIM eligible role assignments (roleEligibilityScheduleInstances).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id":                       { "type": "string" },
+          "principalId":              { "type": "string" },
+          "principalType":            { "type": ["string", "null"] },
+          "principalDisplayName":     { "type": ["string", "null"] },
+          "principalUserPrincipalName": { "type": ["string", "null"] },
+          "principalIsGuest":         { "type": ["boolean", "null"] },
+          "principalIsCloudOnly":     { "type": ["boolean", "null"] },
+          "roleDefinitionId":         { "type": "string" },
+          "roleDisplayName":          { "type": "string" },
+          "isPrivileged":             { "type": ["boolean", "null"] },
+          "startDateTime":            { "type": ["string", "null"] },
+          "endDateTime":              { "type": ["string", "null"] },
+          "hasExpiry":                { "type": "boolean" },
+          "memberType":               { "type": ["string", "null"] },
+          "directoryScopeId":         { "type": ["string", "null"] }
+        }
+      }
+    },
+
+    "namedLocations": {
+      "type": "array",
+      "description": "Conditional Access named locations (IP-based or country-based).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id":            { "type": "string" },
+          "displayName":   { "type": "string" },
+          "type":          { "type": "string", "enum": ["ip", "country", "unknown"] },
+          "isTrusted":     { "type": ["boolean", "null"] },
+          "ipRangeCount":  { "type": ["integer", "null"] },
+          "countriesAndRegions": { "type": "array", "items": { "type": "string" } },
+          "includeUnknownCountriesAndRegions": { "type": ["boolean", "null"] }
+        }
+      }
+    },
+
+    "crossTenantAccessDefaults": {
+      "type": ["object", "null"],
+      "description": "Default partner cross-tenant access policy (policies/crossTenantAccessPolicy/default).",
+      "properties": {
+        "inboundTrust": {
+          "type": ["object", "null"],
+          "properties": {
+            "isMfaAccepted":                       { "type": ["boolean", "null"] },
+            "isCompliantDeviceAccepted":           { "type": ["boolean", "null"] },
+            "isHybridAzureADJoinedDeviceAccepted": { "type": ["boolean", "null"] }
+          }
+        },
+        "b2bCollaborationInbound": {
+          "type": ["object", "null"],
+          "properties": {
+            "usersAndGroupsScope": { "type": ["string", "null"] },
+            "applicationsScope":   { "type": ["string", "null"] }
+          }
+        },
+        "b2bDirectConnectInbound":  { "type": ["string", "null"] },
+        "b2bDirectConnectOutbound": { "type": ["string", "null"] }
+      }
+    },
+
+    "riskyUserSummary": {
+      "type": ["object", "null"],
+      "description": "Aggregated counts of risky users from identityProtection/riskyUsers.",
+      "properties": {
+        "totalRisky":           { "type": "integer" },
+        "atRiskCount":          { "type": "integer" },
+        "confirmedCompromised": { "type": "integer" },
+        "remediated":           { "type": "integer" },
+        "dismissed":            { "type": "integer" },
+        "confirmedSafe":        { "type": "integer" },
+        "highRiskCount":        { "type": "integer" },
+        "mediumRiskCount":      { "type": "integer" },
+        "lowRiskCount":         { "type": "integer" },
+        "sampleHighRisk": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id":                  { "type": "string" },
+              "userPrincipalName":   { "type": ["string", "null"] },
+              "userDisplayName":     { "type": ["string", "null"] },
+              "riskLevel":           { "type": ["string", "null"] },
+              "riskState":           { "type": ["string", "null"] },
+              "riskLastUpdatedDateTime": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+
+    "userRegistrationSummary": {
+      "type": ["object", "null"],
+      "description": "Aggregated authentication-method registration stats from reports/authenticationMethods/userRegistrationDetails.",
+      "properties": {
+        "totalUsers":             { "type": "integer" },
+        "mfaCapable":             { "type": "integer" },
+        "mfaRegistered":          { "type": "integer" },
+        "passkeyRegistered":      { "type": "integer" },
+        "ssprCapable":            { "type": "integer" },
+        "ssprRegistered":         { "type": "integer" },
+        "mfaRegisteredPercent":   { "type": ["number", "null"] },
+        "mfaCapablePercent":      { "type": ["number", "null"] },
+        "passkeyRegisteredPercent": { "type": ["number", "null"] },
+        "passkeySignalAvailable": { "type": ["boolean", "null"] },
+        "passkeySignalSource": {
+          "type": ["string", "null"],
+          "enum": ["isPasskeyRegistered", "isFido2SecurityKeyRegistered", "methodsRegistered", "unavailable", null]
+        }
+      }
+    },
+
+    "guestSummary": {
+      "type": ["object", "null"],
+      "description": "Aggregated guest user statistics.",
+      "properties": {
+        "totalGuests":        { "type": "integer" },
+        "accepted":           { "type": "integer" },
+        "pendingAcceptance":  { "type": "integer" }
+      }
+    },
+
+    "breakGlassConfig": {
+      "type": ["object", "null"],
+      "description": "Configuration of the operator-supplied break-glass / emergency access accounts. status='defined' when accounts were provided and validated, 'skipped' when explicitly skipped by the operator, 'notProvided' when no input was supplied.",
+      "properties": {
+        "status":         { "type": "string", "enum": ["defined", "skipped", "notProvided"] },
+        "skipReason":     { "type": ["string", "null"] },
+        "providedCount":  { "type": "integer" },
+        "resolvedCount":  { "type": "integer" },
+        "referenceUrl":   { "type": ["string", "null"] }
+      }
+    },
+
+    "breakGlassAccounts": {
+      "type": "array",
+      "description": "Per-account compliance snapshot for each operator-supplied break-glass account, evaluated against Microsoft Entra emergency access best practices (https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access).",
+      "items": {
+        "type": "object",
+        "required": ["providedIdentifier", "resolved"],
+        "properties": {
+          "providedIdentifier":           { "type": "string" },
+          "resolved":                     { "type": "boolean" },
+          "resolutionError":              { "type": ["string", "null"] },
+          "id":                           { "type": ["string", "null"] },
+          "userPrincipalName":            { "type": ["string", "null"] },
+          "displayName":                  { "type": ["string", "null"] },
+          "domain":                       { "type": ["string", "null"] },
+          "isOnInitialDomain":            { "type": ["boolean", "null"] },
+          "isCloudOnly":                  { "type": ["boolean", "null"] },
+          "onPremisesSyncEnabled":        { "type": ["boolean", "null"] },
+          "accountEnabled":               { "type": ["boolean", "null"] },
+          "userType":                     { "type": ["string", "null"] },
+          "isGlobalAdminActive":          { "type": ["boolean", "null"] },
+          "isGlobalAdminEligible":        { "type": ["boolean", "null"] },
+          "hasAnyPrivilegedRoleActive":   { "type": ["boolean", "null"] },
+          "hasAnyPrivilegedRoleEligible": { "type": ["boolean", "null"] },
+          "activeRoleNames":              { "type": "array", "items": { "type": "string" } },
+          "eligibleRoleNames":            { "type": "array", "items": { "type": "string" } },
+          "authenticationMethodTypes":    { "type": "array", "items": { "type": "string" } },
+          "hasFido2":                     { "type": ["boolean", "null"] },
+          "hasCertificateBased":          { "type": ["boolean", "null"] },
+          "hasWindowsHelloForBusiness":   { "type": ["boolean", "null"] },
+          "hasPhishingResistantMethod":   { "type": ["boolean", "null"] },
+          "hasPassword":                  { "type": ["boolean", "null"] },
+          "authMethodsAvailable":         { "type": "boolean" },
+          "enforcedMfaCaPolicyCount":     { "type": "integer" },
+          "excludedMfaCaPolicyCount":     { "type": "integer" },
+          "excludedFromAllMfaCa":         { "type": ["boolean", "null"] },
+          "nonExcludingMfaPolicies":      { "type": "array", "items": { "type": "string" } },
+          "lastSignInDateTime":           { "type": ["string", "null"] },
+          "lastNonInteractiveSignInDateTime": { "type": ["string", "null"] },
+          "daysSinceLastSignIn":          { "type": ["integer", "null"] }
+        }
+      }
+    }
+  }
+}

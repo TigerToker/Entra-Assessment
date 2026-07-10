@@ -1,0 +1,227 @@
+{
+  "$schema": "../rule-pack-schema.json",
+  "category": "WorkloadIdentity",
+  "categoryCode": "WI",
+  "version": "1.0.0",
+  "rules": [
+    {
+      "ruleId": "WI-001",
+      "category": "WorkloadIdentity",
+      "title": "Service principal granted high-privilege Graph application permissions",
+      "description": "Application-permission grants such as Directory.ReadWrite.All, RoleManagement.ReadWrite.Directory, AppRoleAssignment.ReadWrite.All, or *.ReadWrite.All on Microsoft Graph give tenant-wide write access.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity-platform/permissions-consent-overview",
+        "Zero Trust: Least Privilege"
+      ],
+      "logic": {
+        "target": "servicePrincipals",
+        "match": {
+          "path": "permissions",
+          "any": {
+            "and": [
+              { "path": "permissionType", "op": "equals", "value": "application" },
+              {
+                "path": "value",
+                "op": "in",
+                "value": [
+                  "Directory.ReadWrite.All",
+                  "RoleManagement.ReadWrite.Directory",
+                  "AppRoleAssignment.ReadWrite.All",
+                  "Application.ReadWrite.All",
+                  "Group.ReadWrite.All",
+                  "User.ReadWrite.All",
+                  "Mail.ReadWrite",
+                  "Files.ReadWrite.All",
+                  "Sites.FullControl.All",
+                  "PrivilegedAccess.ReadWrite.AzureAD"
+                ]
+              }
+            ]
+          }
+        },
+        "evidenceTemplate": "Service principal '{displayName}' (appId {appId}) has high-privilege application permissions.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Replace tenant-wide application permissions with least-privilege scoped permissions. Where possible, use Application Access Policies (e.g. ApplicationAccessPolicy for Exchange) or RBAC scoped to a directory subtree."
+    },
+    {
+      "ruleId": "WI-002",
+      "category": "WorkloadIdentity",
+      "title": "Service principal holds privileged directory role",
+      "description": "Built-in privileged directory roles (Global Administrator, Privileged Role Administrator, Application Administrator, Cloud Application Administrator, Privileged Authentication Administrator) on a service principal create a stealthy persistence path.",
+      "severity": "High",
+      "logic": {
+        "target": "servicePrincipals",
+        "match": {
+          "path": "roles",
+          "any": {
+            "path": "displayName",
+            "op": "in",
+            "value": [
+              "Global Administrator",
+              "Privileged Role Administrator",
+              "Application Administrator",
+              "Cloud Application Administrator",
+              "Privileged Authentication Administrator",
+              "Hybrid Identity Administrator",
+              "Partner Tier2 Support"
+            ]
+          }
+        },
+        "evidenceTemplate": "Service principal '{displayName}' holds privileged directory role(s).",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Remove the privileged role from the service principal. Use a least-privilege custom role or replace with scoped Graph permissions. Enable PIM for any role assignments that must remain."
+    },
+    {
+      "ruleId": "WI-003",
+      "category": "WorkloadIdentity",
+      "title": "Expired credentials on service principal or application",
+      "description": "Expired credentials should be removed to reduce attack surface and avoid lingering artifacts that complicate investigations. Platform-managed credentials (SAML SSO signing certs, App Proxy connector certs) are excluded as they are rotated outside the App Registrations blade.",
+      "severity": "Medium",
+      "logic": {
+        "target": "servicePrincipals",
+        "match": {
+          "path": "credentials",
+          "any": {
+            "and": [
+              { "path": "isSystemManaged", "op": "notEquals", "value": true },
+              { "path": "isExpired",       "op": "equals",    "value": true }
+            ]
+          }
+        },
+        "evidenceTemplate": "Service principal '{displayName}' has one or more expired user-managed credentials.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Delete expired secrets and certificates from the application registration."
+    },
+    {
+      "ruleId": "WI-004",
+      "category": "WorkloadIdentity",
+      "title": "Long-lived credentials (> 12 months)",
+      "description": "Credentials with a lifetime greater than 12 months violate rotation policy and increase blast radius if leaked. Platform-managed credentials (SAML SSO signing certs default to 3 years, App Proxy connector certs are Microsoft-rotated) are excluded.",
+      "severity": "High",
+      "logic": {
+        "target": "servicePrincipals",
+        "match": {
+          "path": "credentials",
+          "any": {
+            "and": [
+              { "path": "isSystemManaged", "op": "notEquals", "value": true },
+              { "path": "isExpired",       "op": "equals",    "value": false },
+              { "path": "lifetimeDays",    "op": "gt",        "value": 365 }
+            ]
+          }
+        },
+        "evidenceTemplate": "Service principal '{displayName}' has user-managed credentials with lifetime greater than 365 days.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Reduce credential lifetime to 90-180 days. Prefer managed identities or federated credentials (workload identity federation) over secrets."
+    },
+    {
+      "ruleId": "WI-005",
+      "category": "WorkloadIdentity",
+      "title": "Credentials with no expiration",
+      "description": "Credentials missing an expiry date or expiring more than 24 months out are effectively non-expiring. Platform-managed credentials (SAML SSO signing certs, App Proxy connector certs) are excluded.",
+      "severity": "Critical",
+      "logic": {
+        "target": "servicePrincipals",
+        "match": {
+          "path": "credentials",
+          "any": {
+            "and": [
+              { "path": "isSystemManaged", "op": "notEquals", "value": true },
+              {
+                "or": [
+                  { "path": "expiryDate", "op": "notExists" },
+                  {
+                    "and": [
+                      { "path": "isExpired",    "op": "equals", "value": false },
+                      { "path": "lifetimeDays", "op": "gt",     "value": 730 }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "evidenceTemplate": "Service principal '{displayName}' has user-managed credentials with no expiration or lifetime > 730 days.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Re-issue affected credentials with a short expiry (<= 180 days) and adopt managed identities or workload identity federation where possible."
+    },
+    {
+      "ruleId": "WI-006",
+      "category": "WorkloadIdentity",
+      "title": "Application is multi-tenant",
+      "description": "Multi-tenant applications can be consented to by any tenant. Internal-only apps should restrict signInAudience.",
+      "severity": "Medium",
+      "logic": {
+        "target": "applications",
+        "match": {
+          "path": "signInAudience",
+          "op": "in",
+          "value": [
+            "AzureADMultipleOrgs",
+            "AzureADandPersonalMicrosoftAccount",
+            "PersonalMicrosoftAccount"
+          ]
+        },
+        "evidenceTemplate": "Application '{displayName}' has multi-tenant signInAudience '{signInAudience}'.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Set signInAudience to 'AzureADMyOrg' unless the app legitimately needs multi-tenant access. Combine with cross-tenant access settings."
+    },
+    {
+      "ruleId": "WI-007",
+      "category": "WorkloadIdentity",
+      "title": "Credentials expiring within 30 days",
+      "description": "Credentials nearing expiration should be rotated proactively to avoid outage. Platform-managed credentials (SAML SSO signing certs, App Proxy connector certs) are excluded because rotation is handled outside the App Registrations blade.",
+      "severity": "Low",
+      "logic": {
+        "target": "servicePrincipals",
+        "match": {
+          "path": "credentials",
+          "any": {
+            "and": [
+              { "path": "isSystemManaged", "op": "notEquals", "value": true },
+              { "path": "isExpired",       "op": "equals",    "value": false },
+              { "path": "daysUntilExpiry", "op": "lte",       "value": 30 }
+            ]
+          }
+        },
+        "evidenceTemplate": "Service principal '{displayName}' has user-managed credentials expiring within 30 days.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Rotate the credential before expiration and notify the application owner."
+    },
+    {
+      "ruleId": "WI-008",
+      "category": "WorkloadIdentity",
+      "title": "Service principal owned by an external tenant",
+      "description": "A service principal whose appOwnerOrganizationId differs from the assessed tenant represents a foreign application that has been consented in this tenant.",
+      "severity": "Medium",
+      "logic": {
+        "target": "servicePrincipals",
+        "match": {
+          "and": [
+            { "path": "servicePrincipalType", "op": "equals", "value": "Application" },
+            { "path": "homeTenantSameAsTenant", "op": "equals", "value": false }
+          ]
+        },
+        "evidenceTemplate": "Service principal '{displayName}' is owned by a foreign tenant ({appOwnerOrganizationId}).",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Review the business justification and consent for foreign-tenant apps. Restrict user consent (admin consent workflow) and audit periodically."
+    }
+  ]
+}

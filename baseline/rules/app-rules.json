@@ -1,0 +1,120 @@
+{
+  "category": "Applications",
+  "categoryCode": "APP",
+  "version": "1.0.0",
+  "rules": [
+    {
+      "ruleId": "APP-001",
+      "category": "Applications",
+      "title": "User consent for applications is too permissive",
+      "description": "The tenant's defaultUserRolePermissions allows users to consent to applications beyond the Microsoft 'verified publisher + low-impact permissions' tier. Users can therefore grant arbitrary delegated permissions to any third-party application, including OAuth phishing apps that exfiltrate mail, files and contacts — the dominant consent-grant attack pattern observed by Microsoft Threat Intelligence.",
+      "severity": "High",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/enterprise-apps/configure-user-consent",
+        "https://learn.microsoft.com/security/operations/incident-response-playbook-app-consent"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "path": "authorizationPolicy.userConsentState",
+          "op": "notIn",
+          "value": ["disabled", "verifiedPublisherLowImpactOnly"]
+        },
+        "evidenceTemplate": "Tenant user-consent state = '{authorizationPolicy.userConsentState}' (recommended 'disabled' OR 'verifiedPublisherLowImpactOnly').",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Entra admin center → Identity → Applications → Enterprise applications → Consent and permissions → User consent settings: select 'Allow user consent for apps from verified publishers, for selected permissions' (low impact) OR 'Do not allow user consent' for strictest posture. Combine with admin consent request workflow (APP-002) so users can request review."
+    },
+    {
+      "ruleId": "APP-002",
+      "category": "Applications",
+      "title": "Admin consent request workflow is not enabled",
+      "description": "When user-consent is locked down (recommended), users hitting a consent prompt for a higher-risk app have no in-product path to request review. The admin-consent-request workflow routes such requests to designated reviewers with audit, expiry and notification. Without it, admins receive shadow asks via email / Teams and reviews are inconsistent.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/enterprise-apps/configure-admin-consent-workflow"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "and": [
+            { "path": "adminConsentRequestPolicy.unavailable", "op": "notEquals", "value": true },
+            { "path": "adminConsentRequestPolicy.isEnabled", "op": "notEquals", "value": true }
+          ]
+        },
+        "evidenceTemplate": "adminConsentRequestPolicy.isEnabled = {adminConsentRequestPolicy.isEnabled} (expected true).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Entra admin center → Identity → Applications → Enterprise applications → Consent and permissions → Admin consent settings: set 'Users can request admin consent to apps they are unable to consent to' = Yes. Add 2-3 reviewers (security team / IT-ops) with email notification enabled. Set request expiry to ≤ 30 days."
+    },
+    {
+      "ruleId": "APP-003",
+      "category": "Applications",
+      "title": "Non-admin users can register applications",
+      "description": "When defaultUserRolePermissions.allowedToCreateApps = true, every standard user can register an Entra application and grant it consent (subject to APP-001). This is the second half of the consent-phishing primitive: an attacker who can drop a malicious app registration in the victim tenant has fewer hoops to clear. For most production tenants this should be restricted to a named 'Application Developer' role.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/identity/role-based-access-control/delegate-app-roles",
+        "https://learn.microsoft.com/entra/fundamentals/users-default-permissions"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "path": "authorizationPolicy.allowedToCreateApps",
+          "op": "equals",
+          "value": true
+        },
+        "evidenceTemplate": "Tenant default user role can register applications (allowedToCreateApps = true).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Entra admin center → Identity → Users → User settings → 'Users can register applications' = No. Assign the 'Application Developer' built-in role (with PIM eligibility) to developers who need this capability."
+    },
+    {
+      "ruleId": "APP-004",
+      "category": "Applications",
+      "title": "Non-admin users can create security groups",
+      "description": "When defaultUserRolePermissions.allowedToCreateSecurityGroups = true, any user can create a security group and become its owner. Group owners can add members — including themselves — which becomes a privilege-escalation primitive against any policy or role assignment that targets a user-created group (e.g. a CA exclusion group). For tenants with mature governance this should be restricted.",
+      "severity": "Low",
+      "references": [
+        "https://learn.microsoft.com/entra/fundamentals/users-default-permissions"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "path": "authorizationPolicy.allowedToCreateSecurityGroups",
+          "op": "equals",
+          "value": true
+        },
+        "evidenceTemplate": "Tenant default user role can create security groups (allowedToCreateSecurityGroups = true).",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Entra admin center → Identity → Groups → General → 'Users can create security groups in the Azure portals, API, or PowerShell' = No. Use Entitlement Management or named admin roles ('Groups Administrator') for legitimate group creation, and tag CA-exclusion / privileged groups as 'Role-assignable' so they cannot be modified outside Global Admin / Privileged Role Admin."
+    },
+    {
+      "ruleId": "APP-005",
+      "category": "Applications",
+      "title": "Guest invite permissions are too permissive",
+      "description": "When allowInvitesFrom = 'everyone' or 'adminsGuestInvitersAndAllMembers', any member user can invite external guests into the tenant. This bypasses the centralised governance Microsoft recommends (named Guest Inviter role + Entitlement Management access packages) and makes guest sprawl harder to audit.",
+      "severity": "Medium",
+      "references": [
+        "https://learn.microsoft.com/entra/external-id/external-collaboration-settings-configure"
+      ],
+      "logic": {
+        "target": "tenant",
+        "match": {
+          "path": "authorizationPolicy.allowInvitesFrom",
+          "op": "in",
+          "value": ["everyone", "adminsGuestInvitersAndAllMembers"]
+        },
+        "evidenceTemplate": "Tenant guest invite permission = '{authorizationPolicy.allowInvitesFrom}' (recommended 'adminsAndGuestInviters' or 'none').",
+        "resourceIdField": "tenantId",
+        "resourceNameField": "tenantDisplayName"
+      },
+      "recommendation": "Entra admin center → Identity → External Identities → External collaboration settings → Guest invite settings: set to 'Only users assigned to specific admin roles can invite guest users'. Grant 'Guest Inviter' to specific named users / a PIM-eligible group. For business-led invitations, use Entitlement Management access packages so invitations carry policy."
+    }
+  ]
+}
