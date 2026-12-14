@@ -327,7 +327,6 @@ function Build-HeroStats {
 
     $totalUsers     = Get-SnapshotPath -snapshot $snapshot -path 'userRegistrationSummary.totalUsers'
     $mfaRegPct      = Get-SnapshotPath -snapshot $snapshot -path 'userRegistrationSummary.mfaRegisteredPercent'
-    $passkeyPct     = Get-SnapshotPath -snapshot $snapshot -path 'userRegistrationSummary.passkeyRegisteredPercent'
     $atRisk         = Get-SnapshotPath -snapshot $snapshot -path 'riskyUserSummary.atRiskCount'
     $compromised    = Get-SnapshotPath -snapshot $snapshot -path 'riskyUserSummary.confirmedCompromised'
     $admins         = @(Get-SnapshotPath -snapshot $snapshot -path 'directoryRoleAssignments' -default @()).Count
@@ -353,12 +352,6 @@ function Build-HeroStats {
     if ($null -ne $totalUsers)  { $stats.Add((New-Stat 'Total Users' (Format-Count $totalUsers) 'info')) | Out-Null }
     if ($null -ne $mfaRegPct)   {
         $stats.Add((New-Stat 'MFA Registered' ('{0}%' -f [math]::Round([double]$mfaRegPct, 1)) (Get-ThresholdAccent ([double]$mfaRegPct) 90 70))) | Out-Null
-    }
-    if ($null -ne $passkeyPct)  {
-        # Passkey adoption < 10% is still considered failing per USR-005; tiny
-        # positive percentages reflect early rollout, so map them to amber.
-        $passkeyAccent = if ([double]$passkeyPct -ge 10) { 'pass' } elseif ([double]$passkeyPct -gt 0) { 'medium' } else { 'high' }
-        $stats.Add((New-Stat 'Passkey Registered' ('{0}%' -f [math]::Round([double]$passkeyPct, 1)) $passkeyAccent)) | Out-Null
     }
     if ($null -ne $atRisk)      { $stats.Add((New-Stat 'Users At Risk'         (Format-Count $atRisk)      (Get-PresenceAccent ([int]$atRisk)      'high')))     | Out-Null }
     if ($null -ne $compromised) { $stats.Add((New-Stat 'Confirmed Compromised' (Format-Count $compromised) (Get-PresenceAccent ([int]$compromised) 'critical'))) | Out-Null }
