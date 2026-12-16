@@ -215,6 +215,12 @@ Dates are recalculated from captured start/expiry timestamps as of
 do not compare as zero. Missing/invalid dates and unknown purpose are reported by
 WI-009 and in the report's credential coverage table, not as confirmed expiry risks.
 A passing expiry check means no issue was found in the assessable subset.
+Expiry checks use a captured expiry independently of a missing or inverted start
+date; inverted dates remain a WI-009 conflict requiring source verification.
+Conflicting expiry values for the same credential remain unknown.
+Lifetime checks require consistent start/expiry dates and use calendar months,
+not fixed 365/730-day approximations. Exact one- and two-year lifetimes are not
+flagged merely because they include a leap day.
 
 Token-signing certificates (including SAML) are separate from client authentication.
 Graph represents signing material with Sign/Verify keys and a PFX password; the
@@ -227,7 +233,7 @@ Multi-year signing lifetimes are not client-secret policy violations, and attach
 expired signing certificates do not establish active use or an outage.
 
 WI-005 retains the pack's Critical rating **only for active client credentials with
-a known lifetime over 730 days**; it no longer claims missing dates mean no expiry.
+a captured lifetime over 24 calendar months**; it no longer claims missing dates mean no expiry.
 Customer-issued signing certificates are not labelled Microsoft-managed.
 Recollection is required where the original snapshot lacks dates or key metadata;
 offline evaluation leaves that source snapshot unchanged.
@@ -256,8 +262,8 @@ Run focused offline credential regression checks with
 | WI-001 | High | SP has high-privilege Graph app permissions |
 | WI-002 | High | SP holds privileged directory role |
 | WI-003 | Medium | Known-expired client credentials |
-| WI-004 | High | Client credential lifetime >365 days |
-| WI-005 | Critical | Client credential lifetime >730 days (known dates only) |
+| WI-004 | High | Client credential lifetime >12 calendar months |
+| WI-005 | Critical | Client credential lifetime >24 calendar months (consistent dates only) |
 | WI-006 | Medium | Multi-tenant application |
 | WI-007 | Low | Client credentials with known expiry within 30 days |
 | WI-008 | Medium | Service principal owned by foreign tenant |

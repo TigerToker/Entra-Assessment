@@ -54,6 +54,12 @@ $typedDate = Get-CredentialEnvelope -Entry @{
 } -Type certificate
 Assert-Equal $typedDate.startDate '2029-01-01T00:00:00.0000000Z' 'DateTimeOffset metadata must preserve UTC dates'
 Assert-Equal $typedDate.usage 'Sign' 'Collector must retain signing usage'
+$inverted = Get-CredentialEnvelope -Entry @{
+    keyId = 'inverted'; startDateTime = '2031-01-01T00:00:00Z'; endDateTime = '2020-01-01T00:00:00Z'
+} -Type secret -WarningVariable conflictWarnings
+Assert-Equal $inverted.lifetimeDays $null 'Inverted dates cannot establish credential lifetime'
+Assert-Equal $inverted.isExpired $true 'An inverted start date must not suppress a captured expired timestamp'
+Assert-Equal @($conflictWarnings).Count 1 'Inverted dates must emit a collection warning'
 Set-StrictMode -Version Latest
 
 $snapshot = @{
@@ -97,6 +103,7 @@ $snapshot = @{
         (New-Owner 'over-30-days' @((New-Credential 'outside' secret '2029-12-01T00:00:00Z' '2030-01-31T00:00:01Z'))),
         (New-Owner 'app-missing' @((New-Credential 'app-missing'))),
         (New-Owner 'invalid-range' @((New-Credential 'backwards' secret '2031-01-01T00:00:00Z' '2030-01-15T00:00:00Z'))),
+        (New-Owner 'expired-invalid-range' @((New-Credential 'expired-backwards' secret '2031-01-01T00:00:00Z' '2029-12-01T00:00:00Z'))),
         @{ id = 'uncollected'; appId = 'uncollected'; displayName = 'Uncollected credentials' }
     )
 }
@@ -114,11 +121,11 @@ try {
     & (Join-Path $root 'engine\evaluator.ps1') -DataPath $dataPath -RulesDirectory $rulesPath -OutputPath $findingsPath
     $result = Get-Content -LiteralPath $findingsPath -Raw | ConvertFrom-Json
     foreach ($case in @(
-        @{ rule = 'WI-003'; ids = @('app-only-expired') },
+        @{ rule = 'WI-003'; ids = @('app-only-expired', 'expired-invalid-range') },
         @{ rule = 'WI-004'; ids = @('app-only-long') },
         @{ rule = 'WI-005'; ids = @('app-only-long') },
-        @{ rule = 'WI-007'; ids = @('mixed-saml', 'verify-client', 'zero-days') },
-        @{ rule = 'WI-009'; ids = @('app-missing', 'invalid-range', 'legacy-pair', 'legacy-unknown', 'missing', 'signing', 'uncollected') },
+        @{ rule = 'WI-007'; ids = @('invalid-range', 'mixed-saml', 'verify-client', 'zero-days') },
+        @{ rule = 'WI-009'; ids = @('app-missing', 'expired-invalid-range', 'invalid-range', 'legacy-pair', 'legacy-unknown', 'missing', 'signing', 'uncollected') },
         @{ rule = 'WI-010'; ids = @('expired-signing') },
         @{ rule = 'WI-011'; ids = @('soon-signing') }
     )) {
@@ -136,7 +143,25 @@ try {
     if ($html -notmatch 'Credential assessment coverage' -or $html -notmatch 'Missing expiry' -or $html -notmatch 'WI-009') {
         throw 'HTML must explicitly surface incomplete credential coverage.'
     }
-    Write-Host 'PASS: collector metadata, unknown dates, signing pairs, app-registration scope, expiry boundaries, and rendered coverage.'
+    $calendarSnapshot = @{
+        metadata = @{ tenantId = 'test'; tenantDisplayName = 'Calendar regression'; collectedAt = '2028-06-01T00:00:00Z' }
+        servicePrincipals = @()
+        applications = @(
+            (New-Owner 'one-year-exact' @((New-Credential 'one' secret '2027-08-01T00:00:00Z' '2028-08-01T00:00:00Z'))),
+            (New-Owner 'one-year-over' @((New-Credential 'one-over' secret '2027-08-01T00:00:00Z' '2028-08-02T00:00:00Z'))),
+            (New-Owner 'two-year-exact' @((New-Credential 'two' secret '2027-08-01T00:00:00Z' '2029-08-01T00:00:00Z'))),
+            (New-Owner 'two-year-under' @((New-Credential 'two-under' secret '2027-08-01T01:00:00Z' '2029-08-01T00:00:00Z'))),
+            (New-Owner 'two-year-over' @((New-Credential 'two-over' secret '2027-08-01T00:00:00Z' '2029-08-01T00:00:01Z'))),
+            (New-Owner 'leap-day-one-year' @((New-Credential 'leap-one' secret '2028-02-29T00:00:00Z' '2029-02-28T00:00:00Z'))),
+            (New-Owner 'leap-day-two-years' @((New-Credential 'leap-two' secret '2028-02-29T00:00:00Z' '2030-02-28T00:00:00Z')))
+        )
+    }
+    $calendarSnapshot | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $dataPath -Encoding utf8
+    & (Join-Path $root 'engine\evaluator.ps1') -DataPath $dataPath -RulesDirectory $rulesPath -OutputPath $findingsPath
+    $calendarResult = Get-Content -LiteralPath $findingsPath -Raw | ConvertFrom-Json
+    Assert-Equal @(@($calendarResult.findings | Where-Object ruleId -eq 'WI-004')[0].affectedResources.id | Sort-Object) @('leap-day-two-years', 'one-year-over', 'two-year-exact', 'two-year-over', 'two-year-under') 'High lifetime threshold must use calendar months'
+    Assert-Equal @(@($calendarResult.findings | Where-Object ruleId -eq 'WI-005')[0].affectedResources.id) @('two-year-over') 'Critical lifetime threshold must exclude exact or shorter two-year terms across leap days'
+    Write-Host 'PASS: collector metadata, unknown dates, signing pairs, app-registration scope, conflicting dates, calendar boundaries, and rendered coverage.'
 } finally {
     Remove-Item -LiteralPath $testDirectory -Recurse -Force
 }

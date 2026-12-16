@@ -323,7 +323,11 @@ function Get-CredentialEnvelope {
         $daysUntilExpiry = [int][math]::Floor(($expiryDt - $now).TotalDays)
     }
     if ($startDt -and $expiryDt) {
-        $lifetimeDays = [int][math]::Floor(($expiryDt - $startDt).TotalDays)
+        if ($startDt -le $expiryDt) {
+            $lifetimeDays = [int][math]::Floor(($expiryDt - $startDt).TotalDays)
+        } else {
+            Add-Warning "Credential '$($Entry.keyId)' has an expiry before its start; lifetime is unknown. Verify the captured dates against the source."
+        }
     }
 
     $dn = [string]$Entry.displayName

@@ -104,12 +104,20 @@ function Get-CredentialAssessment {
                     $start = if ($starts.Count -eq 1) { $starts[0] } else { $null }
                     $expiry = if ($expiries.Count -eq 1) { $expiries[0] } else { $null }
                     $datesConsistent = $null -eq $start -or $null -eq $expiry -or $start -le $expiry
+                    $lifetimeMonthsCeiling = $null
+                    if ($null -ne $start -and $null -ne $expiry -and $datesConsistent) {
+                        $lifetimeMonthsCeiling = ($expiry.Year - $start.Year) * 12 + $expiry.Month - $start.Month
+                        # Round up only when expiry exceeds the calendar anniversary;
+                        # exactly two years remains 24 months even across a leap day.
+                        if ($expiry -gt $start.AddMonths($lifetimeMonthsCeiling)) { $lifetimeMonthsCeiling++ }
+                    }
                     [ordered]@{
                         purpose = ($key -split '\|', 2)[0]
-                        expiryDate = if ($datesConsistent) { $expiry } else { $null }
-                        isExpired = if ($null -ne $expiry -and $datesConsistent) { $expiry -lt $assessedAt } else { $null }
-                        daysUntilExpiry = if ($null -ne $expiry -and $datesConsistent) { ($expiry - $assessedAt).TotalDays } else { $null }
+                        expiryDate = $expiry
+                        isExpired = if ($null -ne $expiry) { $expiry -lt $assessedAt } else { $null }
+                        daysUntilExpiry = if ($null -ne $expiry) { ($expiry - $assessedAt).TotalDays } else { $null }
                         lifetimeDays = if ($null -ne $start -and $null -ne $expiry -and $datesConsistent) { ($expiry - $start).TotalDays } else { $null }
+                        lifetimeMonthsCeiling = $lifetimeMonthsCeiling
                         metadataConflict = -not $datesConsistent -or $starts.Count -gt 1 -or $expiries.Count -gt 1
                     }
                 }

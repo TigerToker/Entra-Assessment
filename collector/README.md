@@ -44,6 +44,8 @@ incomplete date coverage. They are not interpreted as non-expiring credentials.
 If the dates are absent from Graph, the collector cannot recover them from metadata.
 Older snapshots remain usable, but missing signing-purpose fields are surfaced as
 coverage gaps. Recollect to improve coverage; the evaluator does not invent dates.
+An expiry before its start is flagged as conflicting metadata: lifetime is unknown,
+but expiry checks still use the captured expiry and require source verification.
 
 ## What it does NOT collect
 

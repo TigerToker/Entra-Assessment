@@ -2,7 +2,7 @@
   "$schema": "../rule-pack-schema.json",
   "category": "WorkloadIdentity",
   "categoryCode": "WI",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "rules": [
     {
       "ruleId": "WI-001",
@@ -80,7 +80,7 @@
       "ruleId": "WI-003",
       "category": "WorkloadIdentity",
       "title": "Expired client credentials",
-      "description": "Known-expired client credentials on application registrations or service principals should be reviewed and removed. Token-signing certificates (including SAML) are assessed separately. Unknown dates or credential purposes are coverage gaps, not confirmed expiry risks.",
+      "description": "Client credentials with a captured expiry before snapshot collection should be reviewed. Expiry is assessed independently of missing or inverted start dates; conflicting date metadata remains a WI-009 coverage gap requiring verification. Token-signing certificates (including SAML) are assessed separately.",
       "severity": "Medium",
       "logic": {
         "target": "credentialAssessments",
@@ -93,7 +93,7 @@
             ]
           }
         },
-        "evidenceTemplate": "{ownerType} '{displayName}' (appId {appId}) has one or more client credentials with a known expiry before the snapshot collection time.",
+        "evidenceTemplate": "{ownerType} '{displayName}' (appId {appId}) has client credentials with a captured expiry before snapshot collection; {metadataConflictCount} conflicting date group(s) require source verification.",
         "resourceIdField": "id",
         "resourceNameField": "displayName"
       },
@@ -103,7 +103,7 @@
       "ruleId": "WI-004",
       "category": "WorkloadIdentity",
       "title": "Client credentials with lifetime over 12 months",
-      "description": "Active client credentials with known start and expiry dates exceeding the baseline's 365-day lifetime threshold. Token-signing certificates (including SAML) are assessed separately; missing dates do not establish credential lifetime.",
+      "description": "Active client credentials with consistent start and expiry dates exceeding 12 calendar months. An exact one-year lifetime is not flagged, including leap years. Token-signing certificates (including SAML) are assessed separately; missing or inverted dates do not establish lifetime.",
       "severity": "High",
       "logic": {
         "target": "credentialAssessments",
@@ -113,11 +113,11 @@
             "and": [
               { "path": "purpose",         "op": "equals",    "value": "clientAuthentication" },
               { "path": "isExpired",       "op": "equals",    "value": false },
-              { "path": "lifetimeDays",    "op": "gt",        "value": 365 }
+              { "path": "lifetimeMonthsCeiling", "op": "gt",  "value": 12 }
             ]
           }
         },
-        "evidenceTemplate": "{ownerType} '{displayName}' (appId {appId}) has active client credentials with known lifetime greater than 365 days.",
+        "evidenceTemplate": "{ownerType} '{displayName}' (appId {appId}) has active client credentials with captured lifetime greater than 12 calendar months.",
         "resourceIdField": "id",
         "resourceNameField": "displayName"
       },
@@ -127,7 +127,7 @@
       "ruleId": "WI-005",
       "category": "WorkloadIdentity",
       "title": "Client credentials with lifetime over 24 months",
-      "description": "Active client credentials with known start and expiry dates exceeding the baseline's 730-day lifetime threshold. This does not mean they literally never expire. Missing expiry dates are reported as an assessment gap, not a Critical finding.",
+      "description": "Active client credentials with consistent start and expiry dates exceeding 24 calendar months. An exact two-year lifetime is not flagged, even when it spans 731 days. Missing or inverted dates are assessment gaps, not evidence of a Critical lifetime risk.",
       "severity": "Critical",
       "logic": {
         "target": "credentialAssessments",
@@ -137,11 +137,11 @@
             "and": [
               { "path": "purpose",      "op": "equals", "value": "clientAuthentication" },
               { "path": "isExpired",    "op": "equals", "value": false },
-              { "path": "lifetimeDays", "op": "gt",     "value": 730 }
+              { "path": "lifetimeMonthsCeiling", "op": "gt", "value": 24 }
             ]
           }
         },
-        "evidenceTemplate": "{ownerType} '{displayName}' (appId {appId}) has active client credentials with known lifetime greater than 730 days.",
+        "evidenceTemplate": "{ownerType} '{displayName}' (appId {appId}) has active client credentials with captured lifetime greater than 24 calendar months.",
         "resourceIdField": "id",
         "resourceNameField": "displayName"
       },

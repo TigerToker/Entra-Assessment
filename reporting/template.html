@@ -798,6 +798,9 @@
                 Token-signing certificates (including SAML) have separate lifecycle findings.
                 Unknown legacy certificate purposes require recollection, not a subject-name-based assumption.
                 Dates are assessed as of {{credentialAssessedAt}}, not the report generation date.
+                Captured expiry dates are assessed independently of inverted start dates; verify conflicting
+                metadata against the source before remediation. Lifetime checks require consistent dates
+                and use calendar months, so leap days alone do not raise a lifetime finding.
             </p>
             <div class="table-wrap">
                 <table class="rules">
