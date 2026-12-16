@@ -2,7 +2,7 @@
   "$schema": "../rule-pack-schema.json",
   "category": "WorkloadIdentity",
   "categoryCode": "WI",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "rules": [
     {
       "ruleId": "WI-001",
@@ -79,45 +79,45 @@
     {
       "ruleId": "WI-003",
       "category": "WorkloadIdentity",
-      "title": "Expired credentials on service principal or application",
-      "description": "Expired credentials should be removed to reduce attack surface and avoid lingering artifacts that complicate investigations. Platform-managed credentials (SAML SSO signing certs, App Proxy connector certs) are excluded as they are rotated outside the App Registrations blade.",
+      "title": "Expired client credentials",
+      "description": "Known-expired client credentials on application registrations or service principals should be reviewed and removed. Token-signing certificates (including SAML) are assessed separately. Unknown dates or credential purposes are coverage gaps, not confirmed expiry risks.",
       "severity": "Medium",
       "logic": {
-        "target": "servicePrincipals",
+        "target": "credentialAssessments",
         "match": {
           "path": "credentials",
           "any": {
             "and": [
-              { "path": "isSystemManaged", "op": "notEquals", "value": true },
+              { "path": "purpose",         "op": "equals",    "value": "clientAuthentication" },
               { "path": "isExpired",       "op": "equals",    "value": true }
             ]
           }
         },
-        "evidenceTemplate": "Service principal '{displayName}' has one or more expired user-managed credentials.",
+        "evidenceTemplate": "{ownerType} '{displayName}' (appId {appId}) has one or more client credentials with a known expiry before the snapshot collection time.",
         "resourceIdField": "id",
         "resourceNameField": "displayName"
       },
-      "recommendation": "Delete expired secrets and certificates from the application registration."
+      "recommendation": "Review and remove expired client secrets or certificates from the affected application registration or service principal after confirming they are no longer required."
     },
     {
       "ruleId": "WI-004",
       "category": "WorkloadIdentity",
-      "title": "Long-lived credentials (> 12 months)",
-      "description": "Credentials with a lifetime greater than 12 months violate rotation policy and increase blast radius if leaked. Platform-managed credentials (SAML SSO signing certs default to 3 years, App Proxy connector certs are Microsoft-rotated) are excluded.",
+      "title": "Client credentials with lifetime over 12 months",
+      "description": "Active client credentials with known start and expiry dates exceeding the baseline's 365-day lifetime threshold. Token-signing certificates (including SAML) are assessed separately; missing dates do not establish credential lifetime.",
       "severity": "High",
       "logic": {
-        "target": "servicePrincipals",
+        "target": "credentialAssessments",
         "match": {
           "path": "credentials",
           "any": {
             "and": [
-              { "path": "isSystemManaged", "op": "notEquals", "value": true },
+              { "path": "purpose",         "op": "equals",    "value": "clientAuthentication" },
               { "path": "isExpired",       "op": "equals",    "value": false },
               { "path": "lifetimeDays",    "op": "gt",        "value": 365 }
             ]
           }
         },
-        "evidenceTemplate": "Service principal '{displayName}' has user-managed credentials with lifetime greater than 365 days.",
+        "evidenceTemplate": "{ownerType} '{displayName}' (appId {appId}) has active client credentials with known lifetime greater than 365 days.",
         "resourceIdField": "id",
         "resourceNameField": "displayName"
       },
@@ -126,31 +126,22 @@
     {
       "ruleId": "WI-005",
       "category": "WorkloadIdentity",
-      "title": "Credentials with no expiration",
-      "description": "Credentials missing an expiry date or expiring more than 24 months out are effectively non-expiring. Platform-managed credentials (SAML SSO signing certs, App Proxy connector certs) are excluded.",
+      "title": "Client credentials with lifetime over 24 months",
+      "description": "Active client credentials with known start and expiry dates exceeding the baseline's 730-day lifetime threshold. This does not mean they literally never expire. Missing expiry dates are reported as an assessment gap, not a Critical finding.",
       "severity": "Critical",
       "logic": {
-        "target": "servicePrincipals",
+        "target": "credentialAssessments",
         "match": {
           "path": "credentials",
           "any": {
             "and": [
-              { "path": "isSystemManaged", "op": "notEquals", "value": true },
-              {
-                "or": [
-                  { "path": "expiryDate", "op": "notExists" },
-                  {
-                    "and": [
-                      { "path": "isExpired",    "op": "equals", "value": false },
-                      { "path": "lifetimeDays", "op": "gt",     "value": 730 }
-                    ]
-                  }
-                ]
-              }
+              { "path": "purpose",      "op": "equals", "value": "clientAuthentication" },
+              { "path": "isExpired",    "op": "equals", "value": false },
+              { "path": "lifetimeDays", "op": "gt",     "value": 730 }
             ]
           }
         },
-        "evidenceTemplate": "Service principal '{displayName}' has user-managed credentials with no expiration or lifetime > 730 days.",
+        "evidenceTemplate": "{ownerType} '{displayName}' (appId {appId}) has active client credentials with known lifetime greater than 730 days.",
         "resourceIdField": "id",
         "resourceNameField": "displayName"
       },
@@ -182,22 +173,23 @@
     {
       "ruleId": "WI-007",
       "category": "WorkloadIdentity",
-      "title": "Credentials expiring within 30 days",
-      "description": "Credentials nearing expiration should be rotated proactively to avoid outage. Platform-managed credentials (SAML SSO signing certs, App Proxy connector certs) are excluded because rotation is handled outside the App Registrations blade.",
+      "title": "Client credentials expiring within 30 days",
+      "description": "Client credentials with a known expiry in the next 30 days should be rotated proactively. Missing expiry dates are unknown, not zero days remaining. Token-signing certificates (including SAML) are assessed separately.",
       "severity": "Low",
       "logic": {
-        "target": "servicePrincipals",
+        "target": "credentialAssessments",
         "match": {
           "path": "credentials",
           "any": {
             "and": [
-              { "path": "isSystemManaged", "op": "notEquals", "value": true },
+              { "path": "purpose",         "op": "equals",    "value": "clientAuthentication" },
               { "path": "isExpired",       "op": "equals",    "value": false },
+              { "path": "daysUntilExpiry", "op": "gte",       "value": 0 },
               { "path": "daysUntilExpiry", "op": "lte",       "value": 30 }
             ]
           }
         },
-        "evidenceTemplate": "Service principal '{displayName}' has user-managed credentials expiring within 30 days.",
+        "evidenceTemplate": "{ownerType} '{displayName}' (appId {appId}) has client credentials with a known expiry within 30 days of snapshot collection.",
         "resourceIdField": "id",
         "resourceNameField": "displayName"
       },
@@ -222,6 +214,77 @@
         "resourceNameField": "displayName"
       },
       "recommendation": "Review the business justification and consent for foreign-tenant apps. Restrict user consent (admin consent workflow) and audit periodically."
+    },
+    {
+      "ruleId": "WI-009",
+      "category": "WorkloadIdentity",
+      "title": "Credential assessment has incomplete metadata",
+      "description": "Credential dates or purpose could not be established from the snapshot. This is a coverage gap, not proof of non-expiring or expiring-soon credentials. Legacy snapshots may require recollection to identify signing certificates reliably.",
+      "severity": "Medium",
+      "logic": {
+        "target": "credentialAssessments",
+        "match": {
+          "or": [
+            { "path": "credentialsCollected", "op": "equals", "value": false },
+            { "path": "missingExpiryCount", "op": "gt", "value": 0 },
+            { "path": "missingStartCount", "op": "gt", "value": 0 },
+            { "path": "unknownPurposeCount", "op": "gt", "value": 0 },
+            { "path": "metadataConflictCount", "op": "gt", "value": 0 }
+          ]
+        },
+        "evidenceTemplate": "{ownerType} '{displayName}': credentials collected = {credentialsCollected}; {credentialCount} captured entries, {missingExpiryCount} missing expiry, {missingStartCount} missing start, {unknownPurposeCount} unknown purpose, {metadataConflictCount} conflicting date group(s).",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Recollect with the current collector and verify credential metadata directly in Entra or Microsoft Graph. Confirm missing dates and signing purpose before drawing conclusions. A pass on an expiry rule covers only assessable credentials, not entries with unknown metadata."
+    },
+    {
+      "ruleId": "WI-010",
+      "category": "WorkloadIdentity",
+      "title": "Expired token-signing certificates (including SAML)",
+      "description": "Known-expired signing certificates remain attached to enterprise applications. Signing certificates and their paired PFX passwords are not client secrets. An attached expired certificate does not prove it is active or causing an outage.",
+      "severity": "Medium",
+      "logic": {
+        "target": "credentialAssessments",
+        "match": {
+          "path": "credentials",
+          "any": {
+            "and": [
+              { "path": "purpose", "op": "equals", "value": "tokenSigning" },
+              { "path": "isExpired", "op": "equals", "value": true }
+            ]
+          }
+        },
+        "evidenceTemplate": "{ownerType} '{displayName}' has attached token-signing certificate(s) expired at snapshot collection time; active use is not established.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Review active and rollover signing certificates with the SSO and certificate-lifecycle owners. Coordinate trust updates with the relying application before retiring obsolete certificates. Do not treat paired PFX passwords as separate client secrets."
+    },
+    {
+      "ruleId": "WI-011",
+      "category": "WorkloadIdentity",
+      "title": "Token-signing certificates expiring within 30 days",
+      "description": "Attached token-signing certificates (including SAML) have a known expiry within 30 days. Confirm active use and rollover readiness; multi-year signing lifetimes alone are not treated as client-secret policy violations.",
+      "severity": "Medium",
+      "logic": {
+        "target": "credentialAssessments",
+        "match": {
+          "path": "credentials",
+          "any": {
+            "and": [
+              { "path": "purpose", "op": "equals", "value": "tokenSigning" },
+              { "path": "isExpired", "op": "equals", "value": false },
+              { "path": "daysUntilExpiry", "op": "gte", "value": 0 },
+              { "path": "daysUntilExpiry", "op": "lte", "value": 30 }
+            ]
+          }
+        },
+        "evidenceTemplate": "{ownerType} '{displayName}' has attached token-signing certificate(s) expiring within 30 days of snapshot collection; active use is not established.",
+        "resourceIdField": "id",
+        "resourceNameField": "displayName"
+      },
+      "recommendation": "Confirm the active signing certificate and coordinate rollover with the certificate-management and SSO owners before expiry. Validate relying-party trust before switching certificates."
     }
   ]
 }

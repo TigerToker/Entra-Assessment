@@ -30,6 +30,21 @@ Configuration data only:
 - Risky-user counts, MFA / passkey registration counts, guest counts
 - Per-account break-glass compliance snapshot (only if you opt in)
 
+### Credential metadata and coverage
+
+The collector preserves Graph key `usage`, key type, `customKeyIdentifier`, and
+the service principal's preferred SSO mode to distinguish token-signing
+certificates (including customer-issued SAML certificates) from client credentials.
+Only metadata is captured, never the `key`, `secretText`, or PFX content.
+An App Proxy tag or a customer certificate subject alone does not establish
+credential purpose or Microsoft-managed rotation.
+
+Missing or invalid start/expiry dates remain unknown; collection warnings identify
+incomplete date coverage. They are not interpreted as non-expiring credentials.
+If the dates are absent from Graph, the collector cannot recover them from metadata.
+Older snapshots remain usable, but missing signing-purpose fields are surfaced as
+coverage gaps. Recollect to improve coverage; the evaluator does not invent dates.
+
 ## What it does NOT collect
 
 - User content (mail, files, chats, calendar)

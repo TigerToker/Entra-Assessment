@@ -203,7 +203,7 @@ $ErrorActionPreference = 'Stop'
 # strict-mode enforcement of "property must exist".
 Set-StrictMode -Version 1.0
 
-$script:CollectorVersion = '1.2.0'
+$script:CollectorVersion = '1.3.0'
 $script:Warnings       = New-Object System.Collections.Generic.List[string]
 $script:RawData        = [ordered]@{}
 $script:GrantedScopes  = @()
@@ -287,30 +287,35 @@ function Get-CredentialEnvelope {
         and PSCustomObject - direct member access works for both under
         StrictMode v1.0; absent fields evaluate to $null.
 
-        Classifies each credential as platform-managed when its displayName
-        matches a well-known Microsoft pattern, or when the owning principal
-        is tagged as an App Proxy app. Platform-managed credentials are
-        rotated through the Enterprise Applications blade (SAML SSO) or
-        Microsoft directly (App Proxy connector), not via App Registrations,
-        so the user-managed credential rules (WI-003/004/005/007) suppress
-        them via an isSystemManaged guard.
+        Preserves signing-purpose metadata for offline classification. Missing
+        or invalid dates remain unknown; they do not imply non-expiring credentials.
     #>
     param(
         [Parameter(Mandatory)][object]$Entry,
-        [Parameter(Mandatory)][ValidateSet('secret','certificate')][string]$Type,
-        [string[]]$OwnerTags
+        [Parameter(Mandatory)][ValidateSet('secret','certificate')][string]$Type
     )
-
-    $start  = $Entry.startDateTime
-    $expiry = $Entry.endDateTime
 
     $startDt  = $null
     $expiryDt = $null
-    if ($start)  { try { $startDt  = [datetime]::Parse([string]$start) }  catch {} }
-    if ($expiry) { try { $expiryDt = [datetime]::Parse([string]$expiry) } catch {} }
+    foreach ($field in 'startDateTime', 'endDateTime') {
+        $value = $Entry.$field
+        if ($null -eq $value -or [string]::IsNullOrWhiteSpace([string]$value)) { continue }
+        $parsed = [datetimeoffset]::MinValue
+        if ($value -is [datetimeoffset]) {
+            $parsed = $value
+        } elseif ($value -is [datetime]) {
+            $parsed = [datetimeoffset]$value.ToUniversalTime()
+        } elseif (-not [datetimeoffset]::TryParse([string]$value, [cultureinfo]::InvariantCulture,
+                [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsed)) {
+            Add-Warning "Credential '$($Entry.keyId)' has invalid $field; the date is unknown."
+            continue
+        }
+        if ($field -eq 'startDateTime') { $startDt = $parsed.UtcDateTime }
+        else { $expiryDt = $parsed.UtcDateTime }
+    }
 
     $now = [datetime]::UtcNow
-    $isExpired = $false
+    $isExpired = $null
     $daysUntilExpiry = $null
     $lifetimeDays = $null
     if ($expiryDt) {
@@ -321,34 +326,12 @@ function Get-CredentialEnvelope {
         $lifetimeDays = [int][math]::Floor(($expiryDt - $startDt).TotalDays)
     }
 
-    # --- Platform-managed credential classification -------------------------
-    # Microsoft auto-generates SAML SSO signing certificates with the literal
-    # CN 'Microsoft Azure Federated SSO Certificate' (3-year default lifetime)
-    # and App Proxy connector certificates with 'Microsoft Azure Application
-    # Proxy' in the CN. App Proxy-published SPs additionally carry the tag
-    # 'WindowsAzureActiveDirectoryOnPremApp'. Customer-uploaded credentials
-    # use customer-controlled subjects (their domain / app name), never the
-    # 'CN=Microsoft Azure ' prefix Microsoft reserves for platform certs.
     $dn = [string]$Entry.displayName
     $isSystemManaged = $false
     $systemManagedSource = $null
-    if ($dn -like 'CN=Microsoft Azure Federated SSO*') {
-        $isSystemManaged = $true
-        $systemManagedSource = 'samlSso'
-    }
-    elseif ($dn -like 'CN=Microsoft Azure Application Proxy*') {
+    if ($Type -eq 'certificate' -and $dn -like 'CN=Microsoft Azure Application Proxy*') {
         $isSystemManaged = $true
         $systemManagedSource = 'appProxy'
-    }
-    elseif ($OwnerTags -and ($OwnerTags -contains 'WindowsAzureActiveDirectoryOnPremApp')) {
-        $isSystemManaged = $true
-        $systemManagedSource = 'appProxy'
-    }
-    elseif ($dn -like 'CN=Microsoft Azure *') {
-        # Catch-all for other platform-managed certs Microsoft issues with the
-        # reserved 'Microsoft Azure' CN prefix (e.g. publisher-domain proofs).
-        $isSystemManaged = $true
-        $systemManagedSource = 'platform'
     }
 
     [ordered]@{
@@ -357,11 +340,14 @@ function Get-CredentialEnvelope {
         displayName         = $Entry.displayName
         startDate           = ConvertTo-Iso8601 $startDt
         expiryDate          = ConvertTo-Iso8601 $expiryDt
-        isExpired           = [bool]$isExpired
+        isExpired           = $isExpired
         daysUntilExpiry     = $daysUntilExpiry
         lifetimeDays        = $lifetimeDays
         isSystemManaged     = [bool]$isSystemManaged
         systemManagedSource = $systemManagedSource
+        usage               = $Entry.usage
+        keyType             = if ($Type -eq 'certificate') { $Entry.type } else { $null }
+        customKeyIdentifier = $Entry.customKeyIdentifier
     }
 }
 
@@ -2139,7 +2125,7 @@ function Get-ServicePrincipalsAndApps {
     # ConsistencyLevel: eventual.
     Write-Section 'Service principals (Entra Enterprise Applications)'
     $spFilter = "tags/any(t:t eq 'WindowsAzureActiveDirectoryIntegratedApp')"
-    $spSelect = 'id,appId,displayName,servicePrincipalType,accountEnabled,appOwnerOrganizationId,tags,signInAudience,passwordCredentials,keyCredentials'
+    $spSelect = 'id,appId,displayName,servicePrincipalType,accountEnabled,appOwnerOrganizationId,tags,signInAudience,preferredSingleSignOnMode,passwordCredentials,keyCredentials'
     $spUri = 'https://graph.microsoft.com/v1.0/servicePrincipals' `
         + '?$select=' + $spSelect `
         + '&$top=100' `
@@ -2324,8 +2310,8 @@ function Get-ServicePrincipalsAndApps {
         }
 
         $credentials = New-Object System.Collections.Generic.List[object]
-        foreach ($pc in @($sp.passwordCredentials)) { $credentials.Add((Get-CredentialEnvelope -Entry $pc -Type 'secret'      -OwnerTags @($sp.tags))) | Out-Null }
-        foreach ($kc in @($sp.keyCredentials))      { $credentials.Add((Get-CredentialEnvelope -Entry $kc -Type 'certificate' -OwnerTags @($sp.tags))) | Out-Null }
+        foreach ($pc in @($sp.passwordCredentials)) { if ($null -ne $pc) { $credentials.Add((Get-CredentialEnvelope -Entry $pc -Type 'secret')) | Out-Null } }
+        foreach ($kc in @($sp.keyCredentials))      { if ($null -ne $kc) { $credentials.Add((Get-CredentialEnvelope -Entry $kc -Type 'certificate')) | Out-Null } }
 
         $homeSame = $null
         if ($sp.appOwnerOrganizationId -and $TenantId) {
@@ -2345,6 +2331,7 @@ function Get-ServicePrincipalsAndApps {
             roles                    = @($roles)
             credentials              = $credentials.ToArray()
             signInAudience           = $sp.signInAudience
+            preferredSingleSignOnMode = $sp.preferredSingleSignOnMode
         }
     }
 
@@ -2370,8 +2357,8 @@ function Get-ServicePrincipalsAndApps {
             }
         }
         $creds = New-Object System.Collections.Generic.List[object]
-        foreach ($pc in @($a.passwordCredentials)) { $creds.Add((Get-CredentialEnvelope -Entry $pc -Type 'secret')) | Out-Null }
-        foreach ($kc in @($a.keyCredentials))      { $creds.Add((Get-CredentialEnvelope -Entry $kc -Type 'certificate')) | Out-Null }
+        foreach ($pc in @($a.passwordCredentials)) { if ($null -ne $pc) { $creds.Add((Get-CredentialEnvelope -Entry $pc -Type 'secret')) | Out-Null } }
+        foreach ($kc in @($a.keyCredentials))      { if ($null -ne $kc) { $creds.Add((Get-CredentialEnvelope -Entry $kc -Type 'certificate')) | Out-Null } }
 
         $fic = @($ficByApp[[string]$a.id])
 
@@ -2385,6 +2372,18 @@ function Get-ServicePrincipalsAndApps {
             credentials               = $creds.ToArray()
             federatedCredentials      = $fic
             federatedCredentialsCount = $fic.Count
+        }
+    }
+
+    foreach ($source in @(
+        @{ name = 'service principals'; items = @($servicePrincipals) },
+        @{ name = 'application registrations'; items = @($applications) }
+    )) {
+        $captured = @($source.items | ForEach-Object { $_.credentials })
+        $missingExpiry = @($captured | Where-Object { $null -eq $_.expiryDate }).Count
+        $missingStart = @($captured | Where-Object { $null -eq $_.startDate }).Count
+        if ($missingExpiry -gt 0 -or $missingStart -gt 0) {
+            Add-Warning "Incomplete credential metadata for $($source.name): $missingExpiry missing expiry date(s), $missingStart missing start date(s). Missing dates are unknown, not non-expiring."
         }
     }
 

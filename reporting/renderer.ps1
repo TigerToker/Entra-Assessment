@@ -630,6 +630,9 @@ function Build-ViewModel {
         recommendations   = $recs
         ruleResults       = $ruleResults
         breakGlass        = (Build-BreakGlassViewModel -snapshot $snapshot)
+        hasCredentialCoverage = $summary.ContainsKey('credentialCoverage')
+        credentialCoverage = if ($summary.ContainsKey('credentialCoverage')) { @($summary.credentialCoverage) } else { @() }
+        credentialAssessedAt = if ($summary.ContainsKey('credentialAssessedAt')) { [string]$summary.credentialAssessedAt } else { '' }
         generatorVersion  = $script:GeneratorVersion
     }
 }

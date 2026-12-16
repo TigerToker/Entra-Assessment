@@ -203,6 +203,40 @@ Operators: `equals` `notEquals` `in` `notIn` `contains` `notContains` `exists`
 
 ## Detection coverage (current pack)
 
+The Users & Risk passkey registration coverage finding (USR-005) has been removed
+pending validation of the collection signal. Passkey registration data is still
+collected; the separate FIDO2 / passkeys enablement check (AUTH-003) is unchanged.
+
+### Credential assessment
+
+Credential rules now assess **both application registrations and service principals**.
+Dates are recalculated from captured start/expiry timestamps as of
+`metadata.collectedAt`; stale derived flags are not trusted. Missing numeric values
+do not compare as zero. Missing/invalid dates and unknown purpose are reported by
+WI-009 and in the report's credential coverage table, not as confirmed expiry risks.
+A passing expiry check means no issue was found in the assessable subset.
+
+Token-signing certificates (including SAML) are separate from client authentication.
+Graph represents signing material with Sign/Verify keys and a PFX password; the
+password shares its key ID with the private key and is not a separate client secret.
+The evaluator correlates signing components using key IDs and `customKeyIdentifier`.
+It recognizes legacy key/password pairs and the Microsoft federated SSO certificate
+name, but does not infer a customer certificate's purpose from its subject or an
+App Proxy tag alone. Unclassified legacy certificates remain a coverage gap.
+Multi-year signing lifetimes are not client-secret policy violations, and attached
+expired signing certificates do not establish active use or an outage.
+
+WI-005 retains the pack's Critical rating **only for active client credentials with
+a known lifetime over 730 days**; it no longer claims missing dates mean no expiry.
+Customer-issued signing certificates are not labelled Microsoft-managed.
+Recollection is required where the original snapshot lacks dates or key metadata;
+offline evaluation leaves that source snapshot unchanged.
+
+See Microsoft's [token-signing certificate representation](https://learn.microsoft.com/graph/api/serviceprincipal-addtokensigningcertificate?view=graph-rest-1.0).
+
+Run focused offline credential regression checks with
+`.\tests\credential-assessment.tests.ps1` (no Graph connection or extra test modules).
+
 | Code | Severity | Detection |
 |------|----------|-----------|
 | CA-001 | Critical | MFA not required for all users |
@@ -221,12 +255,15 @@ Operators: `equals` `notEquals` `in` `notIn` `contains` `notContains` `exists`
 | AUTH-004 | Medium | No phishing-resistant authentication strength |
 | WI-001 | High | SP has high-privilege Graph app permissions |
 | WI-002 | High | SP holds privileged directory role |
-| WI-003 | Medium | Expired credentials |
-| WI-004 | High | Long-lived (>365 day) credentials |
-| WI-005 | Critical | Credentials with no / >2-year expiration |
+| WI-003 | Medium | Known-expired client credentials |
+| WI-004 | High | Client credential lifetime >365 days |
+| WI-005 | Critical | Client credential lifetime >730 days (known dates only) |
 | WI-006 | Medium | Multi-tenant application |
-| WI-007 | Low | Credentials expiring within 30 days |
+| WI-007 | Low | Client credentials with known expiry within 30 days |
 | WI-008 | Medium | Service principal owned by foreign tenant |
+| WI-009 | Medium | Incomplete credential dates or purpose (assessment gap) |
+| WI-010 | Medium | Attached expired token-signing certificates (including SAML) |
+| WI-011 | Medium | Token-signing certificates with known expiry within 30 days |
 
 ## References
 

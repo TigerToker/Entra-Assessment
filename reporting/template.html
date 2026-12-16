@@ -117,6 +117,7 @@
         a { color: var(--accent); text-decoration: none; }
         a:hover { text-decoration: underline; }
 
+        .table-wrap { overflow-x: auto; margin-bottom: 16px; }
         table.rules { width: 100%; border-collapse: collapse; font-size: 13px; }
         table.rules th, table.rules td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
         table.rules th { color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; }
@@ -499,6 +500,14 @@
                 A total of <strong>{{findingsCount}}</strong> finding(s) were generated.
             </p>
 
+            {{#if hasCredentialCoverage}}
+            <p class="desc">
+                Credential expiry checks use dates known at snapshot collection time ({{credentialAssessedAt}}).
+                Missing dates or signing-purpose metadata are assessment gaps, not evidence of non-expiring credentials.
+                Review Workload Identity coverage below; a passing expiry check does not establish complete credential coverage.
+            </p>
+            {{/if}}
+
             <!-- Headline statistics -->
             <div class="feature-grid">
                 {{#each executiveStats}}
@@ -781,6 +790,36 @@
         <div class="tab-panel" data-tab-panel="wi" role="tabpanel">
         <section class="card">
             <h2>5. Workload Identity Findings</h2>
+            {{#if hasCredentialCoverage}}
+            <h3>Credential assessment coverage</h3>
+            <p>
+                Application registrations and service principals are assessed separately.
+                Counts below describe captured metadata entries; paired signing-key passwords are not separate client secrets.
+                Token-signing certificates (including SAML) have separate lifecycle findings.
+                Unknown legacy certificate purposes require recollection, not a subject-name-based assumption.
+                Dates are assessed as of {{credentialAssessedAt}}, not the report generation date.
+            </p>
+            <div class="table-wrap">
+                <table class="rules">
+                    <thead>
+                        <tr>
+                            <th>Source</th><th>Collected</th><th>Captured entries</th>
+                            <th>Missing expiry</th><th>Missing start</th><th>Unknown purpose</th>
+                            <th>Paired PFX passwords</th><th>Client credentials</th><th>Signing certificates</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{#each credentialCoverage}}
+                        <tr>
+                            <td>{{source}}</td><td>{{collected}}</td><td>{{credentialCount}}</td>
+                            <td>{{missingExpiryCount}}</td><td>{{missingStartCount}}</td><td>{{unknownPurposeCount}}</td>
+                            <td>{{pairedPasswordCount}}</td><td>{{clientCredentialCount}}</td><td>{{signingCredentialCount}}</td>
+                        </tr>
+                        {{/each}}
+                    </tbody>
+                </table>
+            </div>
+            {{/if}}
             {{#if wiFindings}}
             {{#each wiFindings}}
             <div class="finding severity-{{severity}}">

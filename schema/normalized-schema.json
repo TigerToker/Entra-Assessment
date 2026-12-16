@@ -223,13 +223,19 @@
                 "displayName": { "type": ["string", "null"] },
                 "startDate":   { "type": ["string", "null"] },
                 "expiryDate":  { "type": ["string", "null"] },
-                "isExpired":   { "type": "boolean" },
+                "isExpired":   { "type": ["boolean", "null"], "description": "Null when expiry is unknown." },
                 "daysUntilExpiry":   { "type": ["integer", "null"] },
-                "lifetimeDays":      { "type": ["integer", "null"] }
+                "lifetimeDays":      { "type": ["integer", "null"] },
+                "usage":             { "type": ["string", "null"], "description": "Graph key usage, such as Sign or Verify." },
+                "keyType":           { "type": ["string", "null"] },
+                "customKeyIdentifier": { "type": ["string", "null"], "description": "Identifier for correlating signing key components; never key material." },
+                "isSystemManaged":   { "type": ["boolean", "null"] },
+                "systemManagedSource": { "type": ["string", "null"] }
               }
             }
           },
-          "signInAudience":     { "type": ["string", "null"] }
+          "signInAudience":     { "type": ["string", "null"] },
+          "preferredSingleSignOnMode": { "type": ["string", "null"] }
         }
       }
     },
@@ -267,9 +273,14 @@
                 "displayName":       { "type": ["string", "null"] },
                 "startDate":         { "type": ["string", "null"] },
                 "expiryDate":        { "type": ["string", "null"] },
-                "isExpired":         { "type": "boolean" },
+                "isExpired":         { "type": ["boolean", "null"], "description": "Null when expiry is unknown." },
                 "daysUntilExpiry":   { "type": ["integer", "null"] },
-                "lifetimeDays":      { "type": ["integer", "null"] }
+                "lifetimeDays":      { "type": ["integer", "null"] },
+                "usage":             { "type": ["string", "null"] },
+                "keyType":           { "type": ["string", "null"] },
+                "customKeyIdentifier": { "type": ["string", "null"] },
+                "isSystemManaged":   { "type": ["boolean", "null"] },
+                "systemManagedSource": { "type": ["string", "null"] }
               }
             }
           }

@@ -147,10 +147,10 @@ function Test-Leaf {
             return $arr.Count -eq 0
         }
 
-        'gt'  { return ([double]$actual) -gt  ([double]$expected) }
-        'gte' { return ([double]$actual) -ge  ([double]$expected) }
-        'lt'  { return ([double]$actual) -lt  ([double]$expected) }
-        'lte' { return ([double]$actual) -le  ([double]$expected) }
+        'gt'  { return $null -ne $actual -and $null -ne $expected -and ([double]$actual) -gt  ([double]$expected) }
+        'gte' { return $null -ne $actual -and $null -ne $expected -and ([double]$actual) -ge  ([double]$expected) }
+        'lt'  { return $null -ne $actual -and $null -ne $expected -and ([double]$actual) -lt  ([double]$expected) }
+        'lte' { return $null -ne $actual -and $null -ne $expected -and ([double]$actual) -le  ([double]$expected) }
 
         'countGt'     { return (ConvertTo-Array $actual).Count -gt  [int]$expected }
         'countGte'    { return (ConvertTo-Array $actual).Count -ge  [int]$expected }
@@ -320,6 +320,9 @@ if (-not (Test-Path -LiteralPath $RulesDirectory)) { throw "Rules directory not 
 Write-Host "Loading normalized snapshot from $DataPath" -ForegroundColor Cyan
 $snapshotRaw = Get-Content -LiteralPath $DataPath -Raw -Encoding UTF8
 $snapshot    = ConvertTo-Hashtable (ConvertFrom-Json $snapshotRaw)
+. (Join-Path $PSScriptRoot 'credential-normalization.ps1')
+$credentialAssessment = Get-CredentialAssessment -Snapshot $snapshot
+$snapshot.credentialAssessments = $credentialAssessment.owners
 
 Write-Host "Loading rule packs from $RulesDirectory" -ForegroundColor Cyan
 $rulePackFiles = Get-ChildItem -LiteralPath $RulesDirectory -Filter '*-rules.json' -File
@@ -460,6 +463,8 @@ $summary = [ordered]@{
     findingsCount     = $ordered.Count
     bySeverity        = $counts
     ruleResults       = $ruleSummaries.ToArray()
+    credentialCoverage = $credentialAssessment.coverage
+    credentialAssessedAt = $credentialAssessment.assessedAt
 }
 
 $result = [ordered]@{

@@ -88,26 +88,6 @@
       "recommendation": "Enable the combined security info registration campaign and require MFA registration through Conditional Access. Target ≥95% coverage."
     },
     {
-      "ruleId": "USR-005",
-      "category": "Users",
-      "title": "Passkey (FIDO2) registration coverage below 10%",
-      "description": "Phishing-resistant passkey adoption is low. Drive phishing-resistant MFA adoption for at least admins and high-value users.",
-      "severity": "Medium",
-      "logic": {
-        "target": "tenant",
-        "match": {
-          "and": [
-            { "path": "userRegistrationSummary.totalUsers", "op": "gt", "value": 0 },
-            { "path": "userRegistrationSummary.passkeyRegisteredPercent", "op": "lt", "value": 10 }
-          ]
-        },
-        "evidenceTemplate": "Passkey registered for {userRegistrationSummary.passkeyRegistered} of {userRegistrationSummary.totalUsers} member users ({userRegistrationSummary.passkeyRegisteredPercent}%).",
-        "resourceIdField": "tenantId",
-        "resourceNameField": "tenantDisplayName"
-      },
-      "recommendation": "Roll out FIDO2 passkeys for administrators first, then high-value users. Reference the 'Phishing-resistant MFA' built-in authentication strength in CA policies."
-    },
-    {
       "ruleId": "USR-006",
       "category": "Users",
       "title": "Guest accounts with pending invitation acceptance",
